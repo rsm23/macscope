@@ -8,7 +8,11 @@ public actor LiveMacScopeMCPSnapshotSource: MacScopeMCPSnapshotSource {
     private var sampleCount = 0
 
     public init(profile: SamplingProfile = .balanced) {
-        engine = TelemetryEngine(profile: profile, database: nil)
+        engine = TelemetryEngine(
+            profile: profile,
+            history: TelemetryHistory(capacity: MacScopeMCPGateway.historyLimit),
+            database: nil
+        )
     }
 
     public func currentSnapshot() async throws -> SystemSnapshot {
@@ -25,7 +29,7 @@ public actor LiveMacScopeMCPSnapshotSource: MacScopeMCPSnapshotSource {
     public func recentSnapshots(limit: Int) async throws -> [SystemSnapshot] {
         _ = try await currentSnapshot()
         let snapshots = await engine.recentSnapshots()
-        return Array(snapshots.suffix(min(max(limit, 1), 300)))
+        return Array(snapshots.suffix(min(max(limit, 1), MacScopeMCPGateway.historyLimit)))
     }
 
     private func ensureStarted() async {

@@ -33,8 +33,10 @@ public actor ProcessCollector: Collector {
         var snapshots: [ProcessSnapshot] = []
         snapshots.reserveCapacity(Int(bytes))
 
+        currentUsage.reserveCapacity(Int(bytes))
+        var buffer = [UInt8](repeating: 0, count: Int(MAXPATHLEN) * 4)
         for pid in pids.prefix(Int(bytes)) where pid > 0 {
-            guard let snapshot = readProcess(pid: pid, at: now, currentUsage: &currentUsage) else { continue }
+            guard let snapshot = readProcess(pid: pid, at: now, buffer: &buffer, currentUsage: &currentUsage) else { continue }
             snapshots.append(snapshot)
         }
 
@@ -45,6 +47,7 @@ public actor ProcessCollector: Collector {
     private func readProcess(
         pid: pid_t,
         at now: ContinuousClock.Instant,
+        buffer: inout [UInt8],
         currentUsage: inout [Int32: PreviousUsage]
     ) -> ProcessSnapshot? {
         var bsd = proc_bsdinfo()
@@ -55,13 +58,12 @@ public actor ProcessCollector: Collector {
         let taskSize = Int32(MemoryLayout<proc_taskinfo>.stride)
         let hasTask = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &task, taskSize) == taskSize
 
-        var nameBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
-        let nameLength = proc_name(pid, &nameBuffer, UInt32(nameBuffer.count))
-        let name = nameLength > 0 ? decodedCString(nameBuffer) : "PID \(pid)"
-
-        var pathBuffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        let pathLength = proc_pidpath(pid, &pathBuffer, UInt32(pathBuffer.count))
-        let path = pathLength > 0 ? decodedCString(pathBuffer) : nil
+        // Both calls return byte counts. Decode only the current result before
+        // reusing the scratch space for the next path or process.
+        let nameLength = proc_name(pid, &buffer, UInt32(MAXPATHLEN))
+        let name = nameLength > 0 ? String(decoding: buffer.prefix(Int(nameLength)), as: UTF8.self) : "PID \(pid)"
+        let pathLength = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+        let path = pathLength > 0 ? String(decoding: buffer.prefix(Int(pathLength)), as: UTF8.self) : nil
 
         var rusage = rusage_info_v4()
         let hasRusage = withUnsafeMutablePointer(to: &rusage) { pointer in

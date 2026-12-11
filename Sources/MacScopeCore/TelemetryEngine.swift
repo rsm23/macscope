@@ -445,11 +445,13 @@ public actor TelemetryHistory {
     private var storage: [SystemSnapshot] = []
     private let capacity: Int
 
+    /// Use zero for live consumers that maintain their own chart samples.
     public init(capacity: Int = 3_600) {
-        self.capacity = max(capacity, 1)
+        self.capacity = max(capacity, 0)
     }
 
     public func append(_ snapshot: SystemSnapshot) {
+        guard capacity > 0 else { return }
         storage.append(snapshot)
         if storage.count > capacity {
             storage.removeFirst(storage.count - capacity)

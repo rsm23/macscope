@@ -605,7 +605,9 @@ private struct ProcessPresentation: Sendable {
         guard !Task.isCancelled else { return .empty }
         let query = input.query.trimmingCharacters(in: .whitespacesAndNewlines)
         let isFiltering = !query.isEmpty
-        let built = ProcessHierarchy.build(from: input.processes, matching: query)
+        let built = ProcessHierarchy.build(
+            from: input.processes, matching: query, sortByName: !input.lockedRanks.isEmpty
+        )
         guard !Task.isCancelled else { return .empty }
 
         let arranged: [ProcessTreeNode]

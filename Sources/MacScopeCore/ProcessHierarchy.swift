@@ -37,12 +37,22 @@ public enum ProcessHierarchy {
     /// Builds a stable forest from PPID relationships. Processes whose parent is
     /// launchd remain top-level groups so the entire Mac is not hidden beneath PID 1.
     public static func build(from processes: [ProcessSnapshot], matching query: String = "") -> [ProcessTreeNode] {
+        build(from: processes, matching: query, sortByName: true)
+    }
+
+    /// The table applies its own sibling sort. Use cheap, deterministic PID
+    /// order there while keeping name order for callers that display it directly.
+    package static func build(
+        from processes: [ProcessSnapshot], matching query: String, sortByName: Bool
+    ) -> [ProcessTreeNode] {
         var processByPID: [Int32: ProcessSnapshot] = [:]
         for process in processes {
             processByPID[process.pid] = process
         }
 
-        let uniqueProcesses = processByPID.values.sorted(by: processOrder)
+        let uniqueProcesses = sortByName
+            ? processByPID.values.sorted(by: processOrder)
+            : processByPID.values.sorted { $0.pid < $1.pid }
         let rootIDs = Set(uniqueProcesses.lazy.filter { process in
             process.pid <= 1
                 || process.parentPID <= 1
@@ -55,9 +65,10 @@ public enum ProcessHierarchy {
 
         func makeNode(_ process: ProcessSnapshot) -> ProcessTreeNode {
             visited.insert(process.pid)
+            // Dictionary(grouping:) preserves the order within each group.
             let childProcesses = (childrenByParent[process.pid] ?? [])
                 .filter { !rootIDs.contains($0.pid) && !visited.contains($0.pid) }
-                .sorted(by: processOrder)
+
             let children = childProcesses.map(makeNode)
             return ProcessTreeNode(process: process, children: children)
         }
@@ -69,8 +80,12 @@ public enum ProcessHierarchy {
 
         // Malformed or cyclic relationships may not produce a natural root. Keep
         // every process visible by promoting the first unvisited member to a group.
-        for process in uniqueProcesses where !visited.contains(process.pid) {
-            forest.append(makeNode(process))
+        if visited.count < uniqueProcesses.count {
+            // Keep the promoted root independent of the table's sort mode.
+            let remaining = uniqueProcesses.filter { !visited.contains($0.pid) }.sorted(by: processOrder)
+            for process in remaining where !visited.contains(process.pid) {
+                forest.append(makeNode(process))
+            }
         }
 
         let normalizedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)

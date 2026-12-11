@@ -182,6 +182,7 @@ public enum MacScopeMCPError: LocalizedError, Sendable {
 
 public actor MacScopeMCPGateway {
     public static let schemaVersion = 1
+    static let historyLimit = 300
 
     private struct PendingApproval: Sendable {
         let status: MacOSFeatureStatus
@@ -245,7 +246,7 @@ public actor MacScopeMCPGateway {
         limit: Int
     ) async throws -> MacScopeMCPJSONValue {
         try authorizeSensitiveRead(query.includeSensitive)
-        let boundedLimit = min(max(limit, 1), 300)
+        let boundedLimit = min(max(limit, 1), Self.historyLimit)
         let snapshots = try await snapshotSource.recentSnapshots(limit: boundedLimit)
         let values = try snapshots.map { try snapshotDocument($0, query: query) }
         return try document([

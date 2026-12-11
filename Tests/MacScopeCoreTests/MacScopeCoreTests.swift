@@ -205,6 +205,12 @@ import Testing
     #expect(disk.io == nil)
 }
 
+@Test func zeroCapacityHistoryRetainsNoLiveSamples() async {
+    let history = TelemetryHistory(capacity: 0)
+    await history.append(SystemSnapshot(processes: [testProcess(pid: 22, parentPID: 1, name: "Worker")]))
+    #expect(await history.snapshots().isEmpty)
+}
+
 @Test func historyIsBounded() async {
     let history = TelemetryHistory(capacity: 2)
     await history.append(SystemSnapshot(timestamp: Date(timeIntervalSince1970: 1)))
@@ -588,6 +594,21 @@ import Testing
     #expect(app?.children?.first?.children?.first?.pid == 102)
     #expect(app?.descendantCount == 2)
     #expect(roots.first { $0.pid == 1 }?.children == nil)
+}
+
+@Test func processTableCanDeferNameSortingWithoutChangingGroups() {
+    let processes = [
+        testProcess(pid: 100, parentPID: 1, name: "Parent"),
+        testProcess(pid: 101, parentPID: 100, name: "Worker Z", residentMemory: 40),
+        testProcess(pid: 102, parentPID: 100, name: "Worker A", residentMemory: 60),
+        testProcess(pid: 103, parentPID: 1, name: "Other")
+    ]
+    let named = ProcessHierarchy.build(from: processes, matching: "worker")
+    let table = ProcessHierarchy.build(from: processes, matching: "worker", sortByName: false)
+    #expect(named.first?.children?.map(\.pid) == [102, 101])
+    #expect(table.first?.children?.map(\.pid) == [101, 102])
+    #expect(table.map(\.pid) == [100])
+    #expect(table.first?.residentMemory == named.first?.residentMemory)
 }
 
 @Test func processHierarchyGroupMetricsIncludeNestedDescendants() {

@@ -58,7 +58,7 @@ final class AppModel {
     @ObservationIgnored private var automaticStartObserver: NSObjectProtocol?
 
     init(
-        engine: TelemetryEngine = TelemetryEngine(),
+        engine: TelemetryEngine = TelemetryEngine(history: TelemetryHistory(capacity: 0)),
         alertNotifications: UsageAlertNotificationController = UsageAlertNotificationController(),
         automaticallyStarts: Bool = false,
         startsUtilityServer: Bool = true

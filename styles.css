@@ -874,6 +874,11 @@ img {
   transform: perspective(1600px) rotateX(2.2deg);
 }
 
+.app-frame--utilities figcaption {
+  position: static;
+  padding: 0.75rem 1rem;
+}
+
 .quick {
   display: grid;
   grid-template-columns: minmax(0, 33rem) minmax(0, 25rem);
@@ -1373,36 +1378,6 @@ img {
   transform: rotateY(-7deg) rotateZ(1.5deg);
 }
 
-.remote-callout {
-  position: absolute;
-  z-index: 4;
-  display: grid;
-  gap: 0.35rem;
-  min-width: 12rem;
-  padding: 1rem 1.15rem;
-  border: 1px solid rgba(112, 185, 255, 0.28);
-  border-radius: 0.8rem;
-  background: rgba(4, 13, 22, 0.88);
-  box-shadow: 0 1.4rem 3rem rgba(0, 0, 0, 0.34), inset 0 1px rgba(255, 255, 255, 0.04);
-  backdrop-filter: blur(18px);
-}
-
-.remote-callout span {
-  color: var(--blue-2);
-  font: 0.58rem/1 var(--font-mono);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
-.remote-callout strong {
-  color: #eaf3ff;
-  font-size: 0.82rem;
-  font-weight: 580;
-}
-
-.remote-callout--top { top: 20%; left: 2%; }
-.remote-callout--bottom { right: 0; bottom: 18%; }
-
 .remote-signal {
   position: absolute;
   inset: 11% 5%;
@@ -1502,18 +1477,18 @@ img {
 
   .hero {
     min-height: auto;
-    padding-top: 8.5rem;
-    padding-bottom: 5rem;
+    padding-top: calc(var(--header-height) + 2rem);
+    padding-bottom: 4rem;
     overflow-x: clip;
   }
 
-  .hero__copy { width: 100%; }
-  .hero__icon { width: 4.6rem; height: 4.6rem; border-radius: 1.08rem; }
-  .hero h1 { font-size: clamp(3.55rem, 16vw, 5.4rem); }
-  .hero__lede { font-size: 1rem; }
-  .hero__actions { align-items: stretch; }
+  .hero__copy { width: 100%; padding-top: 0; }
+  .hero__icon { display: none; }
+  .hero h1 { max-width: none; font-size: clamp(2.75rem, 13vw, 4.6rem); }
+  .hero__lede { margin-top: 1.25rem; font-size: 1rem; }
+  .hero__actions { align-items: stretch; margin-top: 1.4rem; }
   .hero__actions .button { flex: 1 1 100%; width: 100%; }
-  .hero__visual { width: 100%; margin: 5.5rem 0 0; }
+  .hero__visual { width: 100%; margin: 3.75rem 0 0; }
   .app-frame--hero, .app-frame.reveal-media.is-visible { transform: none; }
   .telemetry-float { display: none; }
 
@@ -1558,9 +1533,6 @@ img {
   .phone { margin: 0 -0.38rem; padding: 0.22rem; border-radius: 1.2rem; }
   .phone img { border-radius: 1rem; }
   .platform-note { flex-basis: 100%; margin: 0.25rem 0 0; }
-  .remote-callout { min-width: 9.5rem; padding: 0.75rem 0.8rem; }
-  .remote-callout--top { top: 16%; left: 1%; }
-  .remote-callout--bottom { right: 1%; bottom: 12%; }
 
   .trust { align-items: flex-start; justify-content: flex-start; }
   .trust p { font-size: 0.82rem; }

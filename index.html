@@ -23,7 +23,7 @@
     <title>MacScope — Native system intelligence for macOS</title>
     <link rel="icon" href="assets/macscope-app-icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="assets/macscope-app-icon.png" />
-    <link rel="stylesheet" href="styles.css?v=0.1.6-1" />
+    <link rel="stylesheet" href="styles.css?v=0.1.6-2" />
     <script src="app.js?v=0.1.6" defer></script>
   </head>
   <body>
@@ -235,6 +235,7 @@
               loading="lazy"
             />
           </a>
+          <figcaption>Sound workspace</figcaption>
         </figure>
       </section>
 
@@ -374,17 +375,13 @@
           </div>
         </div>
 
-        <div class="remote__visual reveal-media" aria-label="MacScope Remote pairing screen on iPhone">
+        <div class="remote__visual reveal-media">
           <div class="remote-signal" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-          <div class="remote-callout remote-callout--top" aria-hidden="true">
-            <span>One-time QR</span><strong>Owner pairing</strong>
-          </div>
           <figure class="phone phone--pairing">
-            <img src="assets/macscope-remote-pairing.png" width="1320" height="2868" alt="MacScope Remote one-time QR pairing screen on iPhone" loading="lazy" />
+            <a class="screenshot" href="assets/macscope-remote-pairing.png" title="Open full-size pairing screenshot">
+              <img src="assets/macscope-remote-pairing.png" width="1320" height="2868" alt="MacScope Remote one-time QR pairing screen on iPhone" loading="lazy" />
+            </a>
           </figure>
-          <div class="remote-callout remote-callout--bottom" aria-hidden="true">
-            <span>Relay status</span><strong>Live only · no telemetry log</strong>
-          </div>
         </div>
       </section>
 

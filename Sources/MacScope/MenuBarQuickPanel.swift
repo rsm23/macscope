@@ -83,7 +83,13 @@ struct MenuBarQuickPanel: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 QuickTimerControl(timer: model.quickTimer)
-                if hasPower { QuickAwakeControl(service: model.keepAwake) }
+                if hasPower {
+                    QuickAwakeControl(
+                        service: model.keepAwake,
+                        charge: model.menuBarPresentation.batteryPercent,
+                        health: model.menuBarPresentation.batteryHealthPercent
+                    )
+                }
             }
             if hasCapture {
                 VStack(spacing: 6) {
@@ -408,6 +414,8 @@ private struct QuickTimerControl: View {
 
 private struct QuickAwakeControl: View {
     let service: KeepAwakeService
+    let charge: Double?
+    let health: Double?
 
     var body: some View {
         QuickSessionControl(
@@ -430,6 +438,11 @@ private struct QuickAwakeControl: View {
         } options: {
             if service.isActive {
                 Button("Stop") { service.stop() }
+            }
+            if let charge {
+                Text("Battery charge · \(Int(charge.rounded()))%")
+                if let health { Text("Estimated health · \(Int(health.rounded()))%") }
+                Divider()
             }
             ForEach([false, true], id: \.self) { display in
                 Section(display ? "Mac and display" : "Mac only") {

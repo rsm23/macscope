@@ -73,9 +73,9 @@ public actor BatteryCollector: Collector {
         if let temperature = number(properties, "Temperature") {
             battery.temperatureCelsius = temperature > 200 ? temperature / 100 : temperature
         }
-        if let rawMaximum = number(properties, "AppleRawMaxCapacity"),
-           let design = number(properties, "DesignCapacity"), design > 0 {
-            battery.healthPercent = min(max(rawMaximum / design * 100, 0), 100)
+        if let capacity = Self.capacityPair(in: properties) {
+            battery.designCapacity = capacity.design
+            battery.healthPercent = min(Double(capacity.maximum) / Double(capacity.design) * 100, 100)
             battery.health = healthDescription(battery.healthPercent)
         }
         if let adapter = (properties["AdapterDetails"] as? [[String: Any]])?.first
@@ -87,6 +87,18 @@ public actor BatteryCollector: Collector {
             battery.batteryPowerWatts = milliwatts(telemetry, "BatteryPower")
             battery.systemPowerWatts = milliwatts(telemetry, "SystemPowerIn") ?? milliwatts(telemetry, "SystemLoad")
         }
+    }
+
+    // Some Macs expose both raw capacities only inside BatteryData. Never
+    // compare the normalized MaxCapacity (usually 100) with a raw mAh value.
+    static func capacityPair(in properties: [String: Any]) -> (maximum: Int, design: Int)? {
+        for source in [properties, properties["BatteryData"] as? [String: Any] ?? [:]] {
+            if let maximum = (source["AppleRawMaxCapacity"] as? NSNumber)?.intValue, maximum > 0,
+               let design = (source["DesignCapacity"] as? NSNumber)?.intValue, design > 0 {
+                return (maximum, design)
+            }
+        }
+        return nil
     }
 
     private func healthDescription(_ percent: Double?) -> String? {

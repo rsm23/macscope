@@ -458,6 +458,16 @@ import Testing
     #expect(preview.contains("Preview truncated"))
 }
 
+@Test func batteryCapacitySupportsBothRegistryLayouts() throws {
+    let raw = ["AppleRawMaxCapacity": 7000, "DesignCapacity": 8500]
+    let flat = try #require(BatteryCollector.capacityPair(in: raw))
+    let nested = try #require(BatteryCollector.capacityPair(in: ["MaxCapacity": 100, "BatteryData": raw]))
+    #expect(flat.maximum == 7000 && flat.design == 8500)
+    #expect(nested.maximum == flat.maximum && nested.design == flat.design)
+    #expect(BatteryCollector.capacityPair(in: ["MaxCapacity": 100, "DesignCapacity": 8500]) == nil)
+    #expect(BatteryCollector.capacityPair(in: ["AppleRawMaxCapacity": 7000, "DesignCapacity": 0]) == nil)
+}
+
 @Test func liveBatteryAndThermalCollectorsExposeAvailableHardware() async throws {
     let battery = try await BatteryCollector().sample()
     if battery.isPresent {

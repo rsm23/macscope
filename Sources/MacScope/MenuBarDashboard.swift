@@ -923,6 +923,7 @@ struct MenuBarPresentation {
     let thermalPressure: String
     let fanRPM: Double?
     let batteryPercent: Double?
+    let batteryHealthPercent: Double?
     let batteryTimeRemaining: String?
     let hottestSensor: MenuBarThermalReading?
     let cpuTrend: [MetricPoint]
@@ -952,6 +953,7 @@ struct MenuBarPresentation {
             .filter { $0.isFinite && $0 >= 0 }
             .max()
         batteryPercent = snapshot.battery.chargePercent
+        batteryHealthPercent = snapshot.battery.healthPercent
         let batteryMinutes = snapshot.battery.isCharging
             ? snapshot.battery.timeToFullMinutes
             : snapshot.battery.timeToEmptyMinutes

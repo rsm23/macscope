@@ -171,7 +171,7 @@ App results support aliases, pinning, reveal, quit, confirmed force-quit, and re
 - Optional exact-window thumbnails plus Overview and Quick controls
 - Always-available audio mixer and live physical-disk read/write throughput
 - Quick tab with a 25-minute focus timer, five-minute break, countdown presets, and stopwatch. Pause or resume from either panel. Completion appears in the menu bar and as a banner when notifications are allowed.
-- Keep the Mac or its display awake for 15, 30, 60, or 120 minutes, or until stopped
+- Keep the Mac or its display awake for 15, 30, 60, or 120 minutes, or until stopped. The same menu shows battery charge and estimated health when available.
 - Copy a screen, window, area, recognized text, QR code contents, or hex color directly from the capture row
 - Pin shortcuts with Edit. More keeps unpinned actions, confirmed volume ejection, and Empty Trash within reach.
 

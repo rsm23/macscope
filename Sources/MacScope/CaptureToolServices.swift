@@ -55,7 +55,7 @@ final class ColorPickerService {
         ).hsl
     }
 
-    func pick() {
+    func pick(copyHex: Bool = false) {
         NSColorSampler().show { [weak self] picked in
             Task { @MainActor in
                 guard let picked else {
@@ -63,7 +63,11 @@ final class ColorPickerService {
                     return
                 }
                 self?.color = picked.usingColorSpace(.sRGB) ?? picked
-                self?.statusMessage = "Color sampled."
+                if copyHex, let hex = self?.hex {
+                    self?.copy(hex)
+                } else {
+                    self?.statusMessage = "Color sampled."
+                }
             }
         }
     }
@@ -88,10 +92,13 @@ final class ScreenOCRService {
     private(set) var isRecognizing = false
     private(set) var errorMessage: String?
 
-    func recognizeSelection() {
+    enum CopyTarget { case text, qrCode }
+
+    func recognizeSelection(copy target: CopyTarget? = nil, completion: ((String?) -> Void)? = nil) {
         guard !isRecognizing else { return }
         guard CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() else {
             errorMessage = "Screen Recording permission is required for screen text recognition."
+            completion?(errorMessage)
             return
         }
 
@@ -120,7 +127,13 @@ final class ScreenOCRService {
                 }.value
                 recognizedText = result.0
                 recognizedCodes = result.1
-                if result.0.isEmpty, result.1.isEmpty {
+                if target == .text {
+                    if recognizedText.isEmpty { errorMessage = "No text found in the selection." }
+                    else { copyText() }
+                } else if target == .qrCode {
+                    if let first = recognizedCodes.first { copyCode(first) }
+                    else { errorMessage = "No QR code found in the selection." }
+                } else if result.0.isEmpty, result.1.isEmpty {
                     errorMessage = "No text or QR code was found in the selected area."
                 }
             } catch let error as ScreenshotFailure {
@@ -129,6 +142,7 @@ final class ScreenOCRService {
                 errorMessage = error.localizedDescription
             }
             isRecognizing = false
+            completion?(errorMessage)
         }
     }
 

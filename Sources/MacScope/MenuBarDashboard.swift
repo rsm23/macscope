@@ -7,7 +7,13 @@ struct LiveMenuBarStatusLabel: View {
     let model: AppModel
 
     var body: some View {
-        MenuBarStatusLabel(presentation: model.menuBarPresentation)
+        HStack(spacing: 4) {
+            if model.quickTimer.isFinished {
+                Image(systemName: "timer")
+                Text("Done")
+            }
+            MenuBarStatusLabel(presentation: model.menuBarPresentation)
+        }
     }
 }
 
@@ -434,6 +440,7 @@ struct MenuBarPanel: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -451,11 +458,7 @@ struct MenuBarPanel: View {
                     case .windows:
                         MenuBarWindowsPanel()
                     case .quick:
-                        MenuBarQuickPanel(
-                            screenshots: model.screenshots,
-                            keepAwake: model.keepAwake,
-                            toggles: model.quickToggles
-                        ) {
+                        MenuBarQuickPanel(model: model) {
                             showMainWindow(section: .utilities)
                         }
                     }
@@ -472,8 +475,13 @@ struct MenuBarPanel: View {
                     showMainWindow()
                 } label: {
                     Label("Open MacScope", systemImage: "rectangle.on.rectangle")
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .frame(height: 27)
+                        .foregroundStyle(.white)
+                        .background(Color(red: 0.02, green: 0.39, blue: 0.81), in: Capsule())
                 }
-                .macScopeGlassButton(prominent: true)
+                .buttonStyle(.plain)
 
                 Spacer(minLength: 4)
 
@@ -700,149 +708,6 @@ private struct MenuBarWindowsPanel: View {
     private func refresh() {
         service.refresh()
         service.loadThumbnails(excludingBundleIdentifiers: privacyExclusions)
-    }
-}
-
-private struct MenuBarQuickPanel: View {
-    let screenshots: ScreenshotService
-    let keepAwake: KeepAwakeService
-    let toggles: QuickToggleService
-    let openUtilities: () -> Void
-    @State private var confirmation: Confirmation?
-    @AppStorage(UtilityFeatureStore.disabledKey) private var disabledModules = ""
-
-    private enum Confirmation: String, Identifiable {
-        case emptyTrash
-        case ejectVolumes
-        var id: String { rawValue }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Quick actions").font(.headline)
-            if UtilityFeatureStore.isEnabled(.capture, stored: disabledModules) {
-                HStack(spacing: 8) {
-                    Button("Full screen", systemImage: "rectangle.inset.filled") {
-                        screenshots.capture(.fullScreen, copyToClipboard: true)
-                    }
-                    .disabled(screenshots.isCapturing)
-                    .macScopeGlassButton(prominent: true)
-                    Button("Selection", systemImage: "viewfinder") {
-                        screenshots.capture(.selection, copyToClipboard: true)
-                    }
-                    .disabled(screenshots.isCapturing)
-                    .macScopeGlassButton()
-                }
-            }
-            HStack(spacing: 8) {
-                Button("Lock Screen", systemImage: "lock.fill") { lockScreen() }
-                    .macScopeGlassButton()
-                Button("Sound Settings", systemImage: "speaker.wave.2") {
-                    openSettings("x-apple.systempreferences:com.apple.Sound-Settings.extension")
-                }
-                .macScopeGlassButton()
-                Button("Displays", systemImage: "display") {
-                    openSettings("x-apple.systempreferences:com.apple.Displays-Settings.extension")
-                }
-                .macScopeGlassButton()
-            }
-            HStack(spacing: 8) {
-                Toggle("Hidden files", isOn: Binding(
-                    get: { toggles.showsHiddenFiles },
-                    set: { toggles.setShowsHiddenFiles($0) }
-                ))
-                Toggle("Desktop icons", isOn: Binding(
-                    get: { toggles.showsDesktopIcons },
-                    set: { toggles.setShowsDesktopIcons($0) }
-                ))
-            }
-            .font(.caption)
-            .disabled(toggles.isApplying || toggles.isRefreshing)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                Button("Appearance", systemImage: "circle.lefthalf.filled") { toggles.toggleAppearance() }
-                    .macScopeGlassButton()
-                Button("Keyboard Light", systemImage: "keyboard.badge.ellipsis") {
-                    openSettings("x-apple.systempreferences:com.apple.Keyboard-Settings.extension")
-                }
-                .macScopeGlassButton()
-                Button("Eject All…", systemImage: "eject.fill") { confirmation = .ejectVolumes }
-                    .macScopeGlassButton()
-                Button("Empty Trash…", systemImage: "trash") { confirmation = .emptyTrash }
-                    .macScopeGlassButton()
-            }
-            .disabled(toggles.isApplying)
-            if UtilityFeatureStore.isEnabled(.power, stored: disabledModules) {
-                HStack(spacing: 10) {
-                    Image(systemName: keepAwake.isActive ? "cup.and.saucer.fill" : "moon.zzz")
-                        .foregroundStyle(keepAwake.isActive ? MacScopeTheme.accent : .secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(keepAwake.isActive ? "Keeping Mac awake" : "Normal sleep behavior")
-                            .font(.callout.weight(.medium))
-                        Text(keepAwake.endsAt?.formatted(date: .omitted, time: .shortened) ?? "Until stopped")
-                            .font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button(keepAwake.isActive ? "Stop" : "Keep Awake") {
-                        if keepAwake.isActive { keepAwake.stop() }
-                        else { keepAwake.start(duration: nil, includesDisplay: false) }
-                    }
-                    .macScopeGlassButton()
-                }
-            }
-            if let error = screenshots.errorMessage {
-                Text(error).font(.caption).foregroundStyle(.red)
-            }
-            if let message = toggles.statusMessage {
-                Text(message).font(.caption).foregroundStyle(.secondary)
-            }
-            HStack {
-                Spacer()
-                Button("Open all utilities", systemImage: "arrow.up.forward.app", action: openUtilities)
-                    .buttonStyle(.link)
-            }
-        }
-        .task {
-            if UtilityFeatureStore.isEnabled(.capture, stored: disabledModules) { screenshots.refresh() }
-            toggles.refresh()
-        }
-        .confirmationDialog(
-            confirmation == .emptyTrash ? "Permanently empty the Trash?" : "Eject all removable volumes?",
-            isPresented: Binding(
-                get: { confirmation != nil },
-                set: { if !$0 { confirmation = nil } }
-            ),
-            titleVisibility: .visible
-        ) {
-            if confirmation == .emptyTrash {
-                Button("Empty Trash", role: .destructive) {
-                    confirmation = nil
-                    toggles.emptyTrash()
-                }
-            } else if confirmation == .ejectVolumes {
-                Button("Eject Removable Volumes") {
-                    confirmation = nil
-                    toggles.ejectRemovableVolumes()
-                }
-            }
-            Button("Cancel", role: .cancel) { confirmation = nil }
-        } message: {
-            Text(confirmation == .emptyTrash
-                 ? "Items in the Trash cannot be recovered after this action."
-                 : "Save any open files on external volumes before ejecting them.")
-        }
-    }
-
-    private func openSettings(_ address: String) {
-        if let url = URL(string: address) { NSWorkspace.shared.open(url) }
-    }
-
-    private func lockScreen() {
-        let executable = URL(fileURLWithPath: "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession")
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else { return }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = ["-suspend"]
-        try? process.run()
     }
 }
 

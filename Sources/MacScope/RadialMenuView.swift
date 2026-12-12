@@ -383,13 +383,7 @@ struct RadialMenuView: View {
                 ? model.keepAwake.stop()
                 : model.keepAwake.start(duration: nil, includesDisplay: false)
         case .lockScreen:
-            let executable = URL(fileURLWithPath: "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession")
-            if FileManager.default.isExecutableFile(atPath: executable.path) {
-                let process = Process()
-                process.executableURL = executable
-                process.arguments = ["-suspend"]
-                try? process.run()
-            }
+            model.quickToggles.lockScreen()
         case .clipboard:
             model.selectedUtilityTab = .clipboard
             model.selectedSection = .utilities

@@ -874,6 +874,33 @@ img {
   transform: perspective(1600px) rotateX(2.2deg);
 }
 
+.quick {
+  display: grid;
+  grid-template-columns: minmax(0, 33rem) minmax(0, 25rem);
+  justify-content: center;
+  align-items: center;
+  gap: clamp(3rem, 9vw, 10rem);
+  border-top: 1px solid var(--line);
+  background: radial-gradient(ellipse at 70% 50%, rgba(22, 135, 255, 0.15), transparent 55%);
+}
+
+.quick strong { color: #eaf3ff; }
+
+.quick__capture {
+  display: block;
+  width: min(100%, 24.75rem);
+  justify-self: center;
+  border-radius: 5%;
+  box-shadow: 0 0 0 1px var(--line-bright), 0 1.5rem 5rem #0008;
+  overflow: hidden;
+}
+
+.quick__capture img { display: block; width: 100%; height: auto; }
+
+@media (max-width: 800px) {
+  .quick { grid-template-columns: minmax(0, 33rem); }
+}
+
 .toolkit {
   min-height: 100svh;
   border-top: 1px solid var(--line);

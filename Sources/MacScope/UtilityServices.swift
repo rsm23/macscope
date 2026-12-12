@@ -1705,6 +1705,7 @@ final class KeepAwakeService {
         timer?.invalidate()
         timer = nil
         if assertionID != 0 { IOPMAssertionRelease(assertionID) }
+        automationStartedAssertion = false
         assertionID = 0
         isActive = false
         endsAt = nil

@@ -12,10 +12,23 @@ final class QuickToggleService {
     private(set) var isApplying = false
     private(set) var statusMessage: String?
 
-    private let featureManager = MacOSFeatureManager()
+    private let featureManager = MacOSFeatureManager(
+        catalog: MacOSFeatureCatalog.all.filter { ["finder.hidden-files", "finder.desktop-icons"].contains($0.id) }
+    )
+
+    func report(_ message: String?) {
+        statusMessage = message
+    }
+
+    func lockScreen() {
+        runAppleScript(
+            "tell application \"System Events\" to keystroke \"q\" using {control down, command down}",
+            success: nil
+        )
+    }
 
     func refresh() {
-        guard !isRefreshing else { return }
+        guard !isRefreshing, !isApplying else { return }
         isRefreshing = true
         Task {
             let statuses = await featureManager.refresh()
@@ -100,7 +113,7 @@ final class QuickToggleService {
         }
     }
 
-    private func runAppleScript(_ source: String, success: String) {
+    private func runAppleScript(_ source: String, success: String?) {
         guard !isApplying else { return }
         isApplying = true
         Task {

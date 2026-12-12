@@ -27,6 +27,7 @@ final class AppModel {
     let maintenance = MaintenanceUtilityService()
     let screenshots = ScreenshotService()
     let keepAwake = KeepAwakeService()
+    let quickTimer = QuickTimer()
     let quickToggles = QuickToggleService()
     let commandBar = CommandBarService()
     let screenOCR = ScreenOCRService()

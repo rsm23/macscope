@@ -135,10 +135,14 @@ export class RemoteApi {
 
 async function rawRequest<T>(url: string, options: RequestInit = {}): Promise<T> {
   let response: Response;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
   try {
-    response = await fetch(url, { ...options, signal: AbortSignal.timeout(15_000) });
+    response = await fetch(url, { ...options, signal: controller.signal });
   } catch {
     throw new RemoteApiError("MacScope Remote could not reach the relay.", 0, "network_error");
+  } finally {
+    clearTimeout(timeout);
   }
   if (!response.ok) {
     const value = (await response.json().catch(() => ({}))) as { message?: string; code?: string };

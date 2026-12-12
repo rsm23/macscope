@@ -24,7 +24,7 @@ export default function FeaturesScreen() {
     try {
       const actionID = feature.kind === "feature_hub" ? `featurehub.${feature.id}` : `macos.${feature.id}`;
       const command = await remote.prepareCommand(actionID, { enabled });
-      router.push({ pathname: "/confirm", params: { command: JSON.stringify(command) } });
+      router.push({ pathname: "/confirm", params: { id: command.commandID } });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The feature change could not be prepared.");
     } finally {

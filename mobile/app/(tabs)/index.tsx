@@ -1,12 +1,14 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import React from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions, type DimensionValue } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Text, View, useWindowDimensions, type DimensionValue } from "react-native";
 import { useRemote } from "@/remote/remote-provider";
 import { ActionButton, Card, EmptyState, InlineNotice, MetricBar, SectionLabel, StatusPill } from "@/ui/primitives";
 import { palette, useTheme } from "@/ui/theme";
 
 export default function OverviewScreen() {
   const remote = useRemote();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -21,35 +23,43 @@ export default function OverviewScreen() {
       undo_token: undo.token,
       undo_confirmation: undo.confirmation,
     });
-    router.push({ pathname: "/confirm", params: { command: JSON.stringify(command) } });
+    router.push({ pathname: "/confirm", params: { id: command.commandID } });
   };
 
   if (!remote.activeEnvironment) {
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 18, gap: 22, flexGrow: 1, justifyContent: "center" }}>
-        <EmptyState title="Pair your Mac" message="Open MacScope → Settings → Remote, then scan the one-time owner QR code." />
-        <ActionButton title="Scan pairing QR" onPress={() => router.push("/pair")} />
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 18, gap: 22, flexGrow: 1, justifyContent: "center" }}>
+        <View style={{ gap: 12 }}>
+          <Text style={{ color: theme.accent, fontWeight: "800", letterSpacing: 2 }}>MACSCOPE REMOTE</Text>
+          <Text style={{ color: theme.text, fontSize: 36, fontWeight: "900" }}>Pair your Mac</Text>
+          <Text style={{ color: theme.secondary, fontSize: 17, lineHeight: 25 }}>On your Mac, open MacScope → Settings → Remote control. Enable remote access and create a one-time QR code.</Text>
+        </View>
+        <ActionButton title="Scan QR or paste a link" onPress={() => router.push("/pair")} />
+        <ActionButton title="Explore demo" secondary onPress={() => remote.setDemo(true)} />
+        <Text style={{ color: theme.secondary, textAlign: "center" }}>The demo uses sample data. Your Mac stays disconnected.</Text>
+        <Text accessibilityRole="link" onPress={() => void Linking.openURL("https://macscope.seifelmoulouk.com/#download-status")} style={{ color: theme.accent, textAlign: "center", padding: 10 }}>Get MacScope for macOS</Text>
       </ScrollView>
     );
   }
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 18, paddingTop: 20, gap: 22, paddingBottom: 48 }}>
+    <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 20, gap: 22, paddingBottom: 48 }}>
       <Card style={{ backgroundColor: theme.dark ? "#0D2732" : "#E5FAFA" }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, paddingRight: insets.top === 0 && process.env.EXPO_OS === "ios" ? 64 : 0 }}>
           <View style={{ flex: 1, gap: 5 }}>
             <Text selectable style={{ color: theme.text, fontSize: 24, fontWeight: "900", letterSpacing: -0.6 }}>
               {remote.presence?.macName ?? remote.activeEnvironment.displayName}
             </Text>
             <Text selectable style={{ color: theme.secondary, fontSize: 13 }}>
-              {remote.activeEnvironment.role.toUpperCase()} · {remote.presence?.appVersion ?? "Waiting for MacScope"}
+              {remote.activeEnvironment.role.toUpperCase()} · {remote.demo ? "Sample data" : remote.presence?.appVersion ?? "Waiting for MacScope"}
             </Text>
           </View>
-          <StatusPill online={remote.macOnline} label={remote.macOnline ? "Mac online" : remote.connection === "online" ? "Mac offline" : remote.connection} />
+          <StatusPill online={remote.macOnline} label={remote.demo ? "Demo" : remote.macOnline ? "Mac online" : remote.connection === "online" ? "Mac offline" : remote.connection} />
         </View>
         {remote.error ? <Text selectable style={{ color: palette.red, fontSize: 13 }}>{remote.error}</Text> : null}
       </Card>
 
+      {remote.demo ? <ActionButton title="Exit demo" secondary onPress={() => remote.setDemo(false)} /> : null}
       {remote.pairingRepairRequired ? (
         <View style={{ gap: 10 }}>
           <InlineNotice title="Pair this Mac again" message="This phone's session was revoked or expired. Create a fresh one-time QR in MacScope; your Mac settings and files are unaffected." tone="warning" />
@@ -108,7 +118,7 @@ export default function OverviewScreen() {
             </Text>
             <Text selectable style={{ color: theme.text, fontSize: 15, fontWeight: "800" }}>{latestResult.actionID}</Text>
             {latestResult.errorMessage ? <Text selectable style={{ color: palette.red, fontSize: 12 }}>{latestResult.errorMessage}</Text> : null}
-            {undo ? <ActionButton title="Review undo" disabled={!remote.macOnline} onPress={() => void prepareUndo()} /> : null}
+            {undo ? <ActionButton title="Review undo" disabled={!remote.macOnline} onPress={() => void prepareUndo().catch(reason => Alert.alert("Undo unavailable", String(reason)))} /> : null}
           </Card>
         </>
       ) : null}

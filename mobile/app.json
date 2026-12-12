@@ -3,7 +3,7 @@
     "name": "MacScope Remote",
     "slug": "macscope-remote",
     "owner": "rsm23",
-    "version": "0.2.0",
+    "version": "1.0.0",
     "description": "Securely monitor and control a paired Mac running MacScope.",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
@@ -25,6 +25,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#071018"
       },
+      "blockedPermissions": ["android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.SYSTEM_ALERT_WINDOW"],
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS"
@@ -32,6 +33,7 @@
       "predictiveBackGestureEnabled": true
     },
     "plugins": [
+      "./plugins/with-ios-scene",
       "expo-router",
       "expo-secure-store",
       "expo-local-authentication",
@@ -39,6 +41,7 @@
         "expo-camera",
         {
           "cameraPermission": "Scan one-time MacScope pairing QR codes.",
+          "microphonePermission": false,
           "recordAudioAndroid": false
         }
       ],

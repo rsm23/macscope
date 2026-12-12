@@ -94,3 +94,13 @@ cd ../mobile && pnpm test && pnpm check && pnpm lint
 ```
 
 Before release, deploy a staging relay and repeat the end-to-end matrix on one physical iOS device and one physical Android device: pair all roles, observe one-second metrics, exercise Feature Hub and macOS prepare/apply/undo, test utility risk levels and biometric cancellation, receive a background alert, revoke a device, and prove that commands sent while the Mac is offline never execute after reconnect.
+
+## MacScope Remote 1.0
+
+On an unpaired device, **Explore demo** runs locally with sample metrics, application and process lists, clipboard items and simulated utility confirmations. It never redeems a pairing or connects to a relay. Exit from Overview or Settings. Real monitoring requires a paired Mac.
+
+Notifications start off. On Android the app delivers local alerts while connected. Background delivery on Android requires an FCM configuration, which this release does not include. On iOS the user can opt into relay delivery through Expo and APNs. Enable the corresponding categories on the Mac as well.
+
+The Expo config plugin in `mobile/plugins/with-ios-scene.js` starts React Native in the connected UIKit scene. Include it when regenerating the native project. Use normal simulator signing so Keychain has the simulated application identifier. An unsigned build cannot read stored pairings. Verify both displays on iPhone Duo after changing this plugin.
+
+Check [review instructions](../mobile/store-listing/review.md) and the [privacy policy](https://www.seifelmoulouk.com/macscope-remote-privacy.html) when updating store declarations.

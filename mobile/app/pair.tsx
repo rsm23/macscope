@@ -1,7 +1,7 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { router } from "expo-router";
 import React, { useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { Linking, ScrollView, Text, TextInput, View } from "react-native";
 import { useRemote } from "@/remote/remote-provider";
 import { ActionButton, Card } from "@/ui/primitives";
 import { palette, useTheme } from "@/ui/theme";
@@ -50,15 +50,16 @@ export default function PairScreen() {
           <View pointerEvents="none" style={{ position: "absolute", top: 42, right: 42, bottom: 42, left: 42, borderColor: palette.cyan, borderWidth: 3, borderRadius: 24, borderCurve: "continuous" }} />
         </View>
       ) : (
-        <ActionButton title="Allow camera access" onPress={() => void requestPermission()} />
+        <ActionButton title={permission?.canAskAgain === false ? "Open camera settings" : "Allow camera access"} onPress={() => permission?.canAskAgain === false ? void Linking.openSettings() : void requestPermission()} />
       )}
 
       <Card>
         <Text selectable style={{ color: theme.text, fontSize: 14, fontWeight: "800" }}>Your display name</Text>
-        <TextInput value={displayName} onChangeText={setDisplayName} placeholder="Seif's iPhone" placeholderTextColor={theme.secondary} style={{ color: theme.text, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 13, minHeight: 46, paddingHorizontal: 13 }} />
+        <TextInput value={displayName} onChangeText={setDisplayName} placeholder="My phone" placeholderTextColor={theme.secondary} style={{ color: theme.text, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 13, minHeight: 46, paddingHorizontal: 13 }} />
         <Text selectable style={{ color: theme.text, fontSize: 14, fontWeight: "800" }}>Pairing URL</Text>
         <TextInput value={pairingURL} onChangeText={setPairingURL} placeholder="https://…/pair#token=…" placeholderTextColor={theme.secondary} autoCapitalize="none" autoCorrect={false} multiline style={{ color: theme.text, backgroundColor: theme.background, borderColor: theme.border, borderWidth: 1, borderRadius: 13, minHeight: 70, padding: 13, fontSize: 12 }} />
       </Card>
+      {scanned ? <ActionButton title="Scan another code" secondary onPress={() => { setPairingURL(""); setScanned(false); }} /> : null}
       {error ? <Text selectable style={{ color: palette.red }}>{error}</Text> : null}
       <ActionButton title={busy ? "Pairing…" : "Pair securely"} disabled={busy || !pairingURL.trim()} onPress={() => void pair()} />
     </ScrollView>

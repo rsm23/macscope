@@ -6,33 +6,29 @@ Monitor your Mac and run approved controls securely from Android.
 
 ## Full description
 
-Keep an eye on your Mac and run approved actions from Android with MacScope Remote. Pair once with the MacScope app on your Mac to see live system health, browse redacted system details, review processes, and reach a focused library of captures and clipboard items.
+Check your Mac’s CPU, memory, network traffic and battery from your Android device. See which apps are running, review processes and use the controls you enabled on your Mac.
 
-LIVE MAC HEALTH
+TRY IT FIRST
+Choose Explore demo to browse sample readings and simulate a command without connecting a Mac.
 
-• Follow CPU, memory, network, storage, thermal, battery, and process activity
-• Browse requested redacted snapshots without exposing an inbound port on your Mac
-• Get optional alerts when your Mac needs attention
+PAIR YOUR MAC
+Install MacScope on an Apple silicon Mac running macOS 14 or later. Open Settings → Remote control on the Mac and enable remote access. Scan the single-use QR code or paste the pairing link within ten minutes.
 
-SAFE REMOTE CONTROL
+FOLLOW ACTIVITY
+• Review the last minute of CPU usage and inspect detailed system metrics.
+• Search applications and running processes by name or process ID.
+• View MacScope screenshots, screen recordings and clipboard items in Library.
 
-• Search the utilities made available by the paired Mac
-• Review the exact action and its risk before it runs
-• Confirm sensitive actions with your device's secure authentication
-• Use viewer, operator, and owner roles for the right level of access
+CONTROL WHAT CHANGES
+• Start Keep Awake, arrange windows and adjust audio with the utilities allowed on your Mac.
+• Review the exact action before applying a change. Sensitive actions require device authentication.
+• Invite viewers, operators or owners and revoke access when needed.
 
-PRIVATE BY DESIGN
-
-• Live telemetry is forwarded while you watch and is not stored by the relay
-• Commands expire quickly, are never queued while the Mac is offline, and must pass the Mac's local allowlist
-• Pairing credentials stay in platform-protected secure storage
-• Reset Remote on the Mac at any time to revoke every paired device
-
-MacScope Remote requires the MacScope desktop app on an Apple-silicon Mac running macOS 14 or newer. Remote access is opt-in and must be enabled from the Mac.
+An encrypted connection through the relay lets you reach your Mac without opening an inbound port. The relay does not archive the live telemetry stream. Commands are never queued for an offline Mac. Live features require an internet connection and a paired Mac running MacScope.
 
 ## Release notes
 
-MacScope Remote 0.2 introduces live health metrics, redacted system views, searchable utilities, captures, clipboard access, optional alerts, and role-based approvals.
+MacScope Remote 1.0 lets you pair by QR code or link, check live CPU and memory, search apps and processes, review commands and browse captures. Try Explore demo to practice without a Mac. You can switch Macs, choose notification categories and revoke access from Settings. Android notifications appear while connected.
 
 ## Classification notes
 
@@ -40,6 +36,6 @@ MacScope Remote 0.2 introduces live health metrics, redacted system views, searc
 - Contains ads: No
 - In-app purchases: No
 - Target audience: Adults and general users; not designed for children
-- Privacy policy: https://macscope.seifelmoulouk.com/privacy.html
+- Privacy policy: https://www.seifelmoulouk.com/macscope-remote-privacy.html
 - Support: https://macscope.seifelmoulouk.com/support.html
-- Website: https://macscope.seifelmoulouk.com/#remote
+- Website: https://www.seifelmoulouk.com

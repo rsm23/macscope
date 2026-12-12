@@ -1,26 +1,21 @@
 import * as Haptics from "expo-haptics";
 import * as LocalAuthentication from "expo-local-authentication";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { useRemote } from "@/remote/remote-provider";
-import type { PreparedCommand } from "@/remote/types";
 import { requireDeviceAuthentication } from "@/remote/security";
 import { ActionButton, Card, SectionLabel } from "@/ui/primitives";
 import { palette, useTheme } from "@/ui/theme";
 
 export default function ConfirmScreen() {
-  const params = useLocalSearchParams<{ command?: string }>();
+  const params = useLocalSearchParams<{ id?: string }>();
   const remote = useRemote();
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [expired, setExpired] = useState(false);
-  const command = useMemo(() => {
-    try { return params.command ? JSON.parse(params.command) as PreparedCommand : undefined; }
-    catch { return undefined; }
-  }, [params.command]);
-
+  const command = remote.approval(params.id);
   useEffect(() => {
     if (!command) return;
     const delay = Math.max(new Date(command.expiresAt).getTime() - Date.now(), 0);
@@ -46,7 +41,7 @@ export default function ConfirmScreen() {
         }),
       });
       await remote.applyCommand(command);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      void Haptics.selectionAsync().catch(() => {});
       router.replace({ pathname: "/command/[id]", params: { id: command.commandID, actionID: command.actionID } });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The command could not be applied.");

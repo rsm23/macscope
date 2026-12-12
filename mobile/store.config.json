@@ -7,13 +7,13 @@
       "en-US": {
         "title": "MacScope Remote",
         "subtitle": "Monitor and control your Mac",
-        "description": "Keep an eye on your Mac and run approved actions from iPhone or iPad with MacScope Remote. Pair once with the MacScope app on your Mac to see live system health, browse redacted system details, review processes, and reach a focused library of captures and clipboard items.\n\nLIVE MAC HEALTH\n• Follow CPU, memory, network, storage, thermal, battery, and process activity\n• Browse requested redacted snapshots without exposing an inbound port on your Mac\n• Get optional alerts when your Mac needs attention\n\nSAFE REMOTE CONTROL\n• Search the utilities made available by the paired Mac\n• Review the exact action and its risk before it runs\n• Confirm sensitive actions with Face ID, Touch ID, or your device passcode\n• Use viewer, operator, and owner roles for the right level of access\n\nPRIVATE BY DESIGN\n• Live telemetry is forwarded while you watch and is not stored by the relay\n• Commands expire quickly, are never queued while the Mac is offline, and must pass the Mac's local allowlist\n• Pairing credentials stay in Keychain or SecureStore\n• Reset Remote on the Mac at any time to revoke every paired device\n\nMacScope Remote requires the MacScope desktop app on an Apple-silicon Mac running macOS 14 or newer. Remote access is opt-in and must be enabled from the Mac.",
+        "description": "Check your Mac’s CPU, memory, network traffic and battery from your iPhone or iPad. See which apps are running, review processes and use the controls you enabled on your Mac.\n\nTRY IT FIRST\nChoose Explore demo to browse sample readings and simulate a command without connecting a Mac.\n\nPAIR YOUR MAC\nInstall MacScope on an Apple silicon Mac running macOS 14 or later. Open Settings → Remote control on the Mac and enable remote access. Scan the single-use QR code or paste the pairing link within ten minutes.\n\nFOLLOW ACTIVITY\n• Review the last minute of CPU usage and inspect detailed system metrics.\n• Search applications and running processes by name or process ID.\n• View MacScope screenshots, screen recordings and clipboard items in Library.\n\nCONTROL WHAT CHANGES\n• Start Keep Awake, arrange windows and adjust audio with the utilities allowed on your Mac.\n• Review the exact action before applying a change. Sensitive actions require device authentication.\n• Invite viewers, operators or owners and revoke access when needed.\n\nAn encrypted connection through the relay lets you reach your Mac without opening an inbound port. The relay does not archive the live telemetry stream. Commands are never queued for an offline Mac. Live features require an internet connection and a paired Mac running MacScope.",
         "keywords": ["mac,remote,system monitor,cpu,memory,network,utility,telemetry,process,control,private"],
-        "releaseNotes": "MacScope Remote 0.2 introduces the secure mobile companion for MacScope with live health metrics, redacted system views, searchable utilities, captures, clipboard access, optional alerts, and role-based approvals.",
+        "releaseNotes": "MacScope Remote 1.0 lets you pair by QR code or link, check live CPU and memory, search apps and processes, review commands and browse captures. Try Explore demo to practice without a Mac. You can switch Macs, choose notification categories and revoke access from Settings.",
         "promoText": "Live Mac health and approved controls from iPhone or iPad, with short-lived commands and no stored telemetry stream.",
-        "privacyPolicyUrl": "https://macscope.seifelmoulouk.com/privacy.html",
+        "privacyPolicyUrl": "https://www.seifelmoulouk.com/macscope-remote-privacy.html",
         "supportUrl": "https://macscope.seifelmoulouk.com/support.html",
-        "marketingUrl": "https://macscope.seifelmoulouk.com/#remote"
+        "marketingUrl": "https://www.seifelmoulouk.com"
       }
     },
     "advisory": {
@@ -35,7 +35,7 @@
     },
     "release": {
       "automaticRelease": false,
-      "phasedRelease": true
+      "phasedRelease": false
     }
   }
 }

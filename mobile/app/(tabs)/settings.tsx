@@ -1,6 +1,7 @@
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Link } from "expo-router";
 import React, { useState } from "react";
-import { Alert, Pressable, ScrollView, Share, Switch, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, Share, Switch, Text, View } from "react-native";
 import { useRemote } from "@/remote/remote-provider";
 import type { RemoteRole } from "@/remote/types";
 import { ActionButton, Card, EmptyState, SectionLabel } from "@/ui/primitives";
@@ -8,6 +9,7 @@ import { palette, useTheme } from "@/ui/theme";
 
 export default function SettingsScreen() {
   const remote = useRemote();
+  const insets = useSafeAreaInsets();
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
   const owner = remote.activeEnvironment?.role === "owner";
@@ -24,9 +26,22 @@ export default function SettingsScreen() {
     }
   };
 
+  const links = <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
+    {["Privacy", "Support"].map(label => <Text key={label} accessibilityRole="link" style={{ color: theme.accent, padding: 14 }}
+      onPress={() => void Linking.openURL("https://macscope.seifelmoulouk.com/" + label.toLowerCase() + ".html")}>{label}</Text>)}
+  </View>;
+  if (remote.demo) return (
+    <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 18, gap: 22 }}>
+      <SectionLabel>Demo mode</SectionLabel>
+      <Card><Text style={{ color: theme.text, lineHeight: 22 }}>All readings and actions are simulated locally. Pair a Mac to manage preferences, invite members and configure notifications.</Text></Card>
+      <ActionButton title="Exit demo" onPress={() => remote.setDemo(false)} />
+      {links}
+    </ScrollView>
+  );
   if (!remote.activeEnvironment) {
     return (
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 18, gap: 22 }}>
+      <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 18, gap: 22 }}>
+        {links}
         <EmptyState title="No paired Mac" message="Pair the first Mac to configure notifications, members, and stored environments." />
         <Link href="/pair" asChild><Pressable><Text style={{ color: palette.cyan, textAlign: "center", fontWeight: "800" }}>Pair a Mac</Text></Pressable></Link>
       </ScrollView>
@@ -34,11 +49,15 @@ export default function SettingsScreen() {
   }
 
   const setNotification = (key: keyof typeof remote.notifications, value: boolean) => {
-    void remote.setNotifications({ ...remote.notifications, [key]: value });
+    if (busy) return;
+    setBusy(true);
+    void remote.setNotifications({ ...remote.notifications, [key]: value })
+      .catch(reason => Alert.alert("Notifications unavailable", reason.message))
+      .finally(() => setBusy(false));
   };
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 18, paddingTop: 20, gap: 22, paddingBottom: 48 }}>
+    <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 20, gap: 22, paddingBottom: 48 }}>
       <SectionLabel>Paired Macs</SectionLabel>
       <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         {remote.environments.map((environment, index) => {
@@ -64,7 +83,7 @@ export default function SettingsScreen() {
         </Pressable>
       </Link>
 
-      <SectionLabel>Notifications</SectionLabel>
+      <SectionLabel detail={process.env.EXPO_OS === "android" ? "Alerts are delivered while this app is connected to your Mac." : undefined}>Notifications</SectionLabel>
       <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         <ToggleRow title="Usage alerts" detail="Configured CPU, memory, and power thresholds." value={remote.notifications.alerts} onValue={(value) => setNotification("alerts", value)} divider />
         <ToggleRow title="Mac presence" detail="Online and offline connection changes." value={remote.notifications.presence} onValue={(value) => setNotification("presence", value)} divider />
@@ -88,7 +107,7 @@ export default function SettingsScreen() {
                   <Text selectable style={{ color: theme.text, fontSize: 15, fontWeight: "800" }}>{member.displayName}</Text>
                   <Text selectable style={{ color: theme.secondary, fontSize: 12 }}>{member.role} · {member.deviceCount} device{member.deviceCount === 1 ? "" : "s"}</Text>
                 </View>
-                <Pressable onPress={() => Alert.alert("Revoke member?", "Every session for this member will close immediately.", [{ text: "Cancel", style: "cancel" }, { text: "Revoke", style: "destructive", onPress: () => void remote.revokeMember(member.id) }])}>
+                <Pressable onPress={() => Alert.alert("Revoke member?", "Every session for this member will close immediately.", [{ text: "Cancel", style: "cancel" }, { text: "Revoke", style: "destructive", onPress: () => void remote.revokeMember(member.id).catch(reason => Alert.alert("Could not revoke access", reason.message)) }])}>
                   <Text style={{ color: palette.red, fontWeight: "800" }}>Revoke</Text>
                 </Pressable>
               </View>
@@ -107,6 +126,7 @@ export default function SettingsScreen() {
         </>
       ) : null}
 
+      {links}
       <SectionLabel>This device</SectionLabel>
       <ActionButton title="Remove this Mac from the app" destructive onPress={() => Alert.alert("Remove paired Mac?", "This deletes the credentials from this device. It does not reset other members.", [{ text: "Cancel", style: "cancel" }, { text: "Remove", style: "destructive", onPress: () => void remote.removeEnvironment(remote.activeEnvironment!.environmentID) }])} />
     </ScrollView>

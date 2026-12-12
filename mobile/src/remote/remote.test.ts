@@ -288,3 +288,49 @@ function sampleValue(field: ReturnType<typeof fieldsForAction>[number]): string 
   if (field.kind === "array") return "/tmp/macscope-test-item";
   return "value";
 }
+
+describe("session isolation", () => {
+  const first: StoredEnvironment = {
+    environmentID: "one", deviceID: "phone", memberID: "user", relayURL: "https://relay.example",
+    displayName: "Studio", role: "owner", accessToken: "a", accessExpiresAt: "before", refreshToken: "b", refreshExpiresAt: "after",
+  };
+  const rotated = { accessToken: "new", refreshToken: "rotated", accessExpiresAt: "next", refreshExpiresAt: "later" };
+
+  it("keeps the selected Mac when the previous session finishes refreshing", async () => {
+    secureValues.clear();
+    const original = { ...first };
+    await remoteStorage.saveEnvironment(original);
+    await remoteStorage.saveEnvironment({ ...first, environmentID: "two", deviceID: "second" });
+    await remoteStorage.rotateTokens(original, rotated);
+    expect(await remoteStorage.activeEnvironmentID()).toBe("two");
+    expect((await remoteStorage.environments())[0]).toMatchObject(rotated);
+    expect(original.refreshToken).toBe("rotated");
+  });
+
+  it("never revives a removed or replaced session", async () => {
+    secureValues.clear();
+    await remoteStorage.saveEnvironment(first);
+    await Promise.all([remoteStorage.removeEnvironment("one"), remoteStorage.rotateTokens(first, rotated)]);
+    expect(await remoteStorage.environments()).toEqual([]);
+    await remoteStorage.saveEnvironment({ ...first, deviceID: "replacement" });
+    await remoteStorage.rotateTokens(first, rotated);
+    expect((await remoteStorage.environments())[0]?.refreshToken).toBe("b");
+  });
+
+  it("starts notifications off and rejects malformed pairing links", async () => {
+    secureValues.clear();
+    expect(await remoteStorage.notificationPreferences("one")).toEqual({ alerts: false, presence: false, commands: false });
+    for (const url of ["https://example.org/other#token=test", "https://example.org/pair?token=test", "https://name@example.org/pair#token=test"]) {
+      expect(() => parsePairingURL(url)).toThrow();
+    }
+  });
+
+  it("filters demo processes by name or PID without real pairing credentials", async () => {
+    const { demoMac, demoSnapshot, demoMetric } = await import("./demo");
+    expect(demoMac.relayURL).toBe("");
+    expect(demoMac.accessToken).toBe("");
+    for (const query of ["Safari", "420"]) expect(demoSnapshot(query).data.processes).toMatchObject([{ name: "Safari", pid: 420 }]);
+    expect(demoSnapshot("missing").data.processes).toEqual([]);
+    expect(demoMetric(5000).cpuPercent).toBeGreaterThan(0);
+  });
+});

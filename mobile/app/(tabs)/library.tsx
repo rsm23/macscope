@@ -27,8 +27,7 @@ export default function LibraryScreen() {
     setRefreshing(true);
     setError(undefined);
     try {
-      await refreshUtilityState("clipboard");
-      await refreshArtifacts();
+      await Promise.all([refreshUtilityState("clipboard"), refreshArtifacts()]);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The Library could not be refreshed.");
     } finally {
@@ -90,7 +89,7 @@ function ArtifactCard({ artifact, eager }: { artifact: RemoteArtifact; eager: bo
 }
 
 function VideoPreview({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri, (instance) => { instance.loop = false; });
+  const player = useVideoPlayer(uri, (instance) => { instance.loop = false; instance.muted = true; });
   return <VideoView player={player} nativeControls contentFit="contain" style={styles.video} />;
 }
 

@@ -5,7 +5,28 @@ const ENVIRONMENTS_KEY = "macscope.remote.environments.v1";
 const ACTIVE_KEY = "macscope.remote.active-environment.v1";
 const notificationKey = (environmentID: string) => `macscope.remote.notifications.v1.${environmentID}`;
 
+// Serialize read-modify-write cycles, including refreshes finishing during a switch.
+let writing = Promise.resolve();
+function write(change: () => Promise<void>) {
+  const operation = writing.then(change);
+  writing = operation.catch(() => {});
+  return operation;
+}
+
 export const remoteStorage = {
+  rotateTokens(environment: StoredEnvironment, tokens: Pick<StoredEnvironment, "accessToken" | "accessExpiresAt" | "refreshToken" | "refreshExpiresAt">) {
+    return write(async () => {
+      const values = await this.environments();
+      const saved = values.find(item => item.environmentID === environment.environmentID && item.deviceID === environment.deviceID);
+      if (!saved) return;
+      Object.assign(saved, tokens);
+      await SecureStore.setItemAsync(ENVIRONMENTS_KEY, JSON.stringify(values), {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+      });
+      Object.assign(environment, tokens);
+    });
+  },
+
   async environments(): Promise<StoredEnvironment[]> {
     const raw = await SecureStore.getItemAsync(ENVIRONMENTS_KEY);
     if (!raw) return [];
@@ -18,35 +39,39 @@ export const remoteStorage = {
   },
 
   async saveEnvironment(environment: StoredEnvironment): Promise<void> {
-    const values = await this.environments();
-    const next = [...values.filter((value) => value.environmentID !== environment.environmentID), environment];
-    await SecureStore.setItemAsync(ENVIRONMENTS_KEY, JSON.stringify(next), {
-      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    return write(async () => {
+      const values = await this.environments();
+      const next = [...values.filter((value) => value.environmentID !== environment.environmentID), environment];
+      await SecureStore.setItemAsync(ENVIRONMENTS_KEY, JSON.stringify(next), {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+      });
+      await SecureStore.setItemAsync(ACTIVE_KEY, environment.environmentID);
     });
-    await SecureStore.setItemAsync(ACTIVE_KEY, environment.environmentID);
   },
 
   async removeEnvironment(environmentID: string): Promise<void> {
-    const values = (await this.environments()).filter((value) => value.environmentID !== environmentID);
-    await SecureStore.setItemAsync(ENVIRONMENTS_KEY, JSON.stringify(values), {
-      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    return write(async () => {
+      const values = (await this.environments()).filter((value) => value.environmentID !== environmentID);
+      await SecureStore.setItemAsync(ENVIRONMENTS_KEY, JSON.stringify(values), {
+        keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+      });
+      if ((await this.activeEnvironmentID()) === environmentID) {
+        if (values[0]) await SecureStore.setItemAsync(ACTIVE_KEY, values[0].environmentID);
+        else await SecureStore.deleteItemAsync(ACTIVE_KEY);
+      }
+      await SecureStore.deleteItemAsync(notificationKey(environmentID));
     });
-    if ((await this.activeEnvironmentID()) === environmentID) {
-      if (values[0]) await SecureStore.setItemAsync(ACTIVE_KEY, values[0].environmentID);
-      else await SecureStore.deleteItemAsync(ACTIVE_KEY);
-    }
-    await SecureStore.deleteItemAsync(notificationKey(environmentID));
   },
 
   activeEnvironmentID: () => SecureStore.getItemAsync(ACTIVE_KEY),
   setActiveEnvironmentID: (environmentID: string) => SecureStore.setItemAsync(ACTIVE_KEY, environmentID),
   async notificationPreferences(environmentID: string): Promise<NotificationPreferences> {
     const raw = await SecureStore.getItemAsync(notificationKey(environmentID));
-    if (!raw) return { alerts: true, presence: true, commands: true };
+    if (!raw) return { alerts: false, presence: false, commands: false };
     try {
       return JSON.parse(raw) as NotificationPreferences;
     } catch {
-      return { alerts: true, presence: true, commands: true };
+      return { alerts: false, presence: false, commands: false };
     }
   },
   setNotificationPreferences: (environmentID: string, value: NotificationPreferences) =>

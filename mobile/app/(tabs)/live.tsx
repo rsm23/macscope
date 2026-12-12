@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import React, { memo, useCallback, useEffect, useMemo, useState } from "react";
+import React, { memo, useCallback, useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { applicationSections, applicationsFromWindowsState, canQuitApplication, type ApplicationSection, type RemoteApplication } from "@/remote/applications";
@@ -59,11 +59,11 @@ export default function LiveScreen() {
   }, [mode, refreshApps, refreshMetrics, refreshProcesses]);
 
   useFocusEffect(useCallback(() => { void refreshCurrent(); }, [refreshCurrent]));
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (mode === "metrics" || !macOnline) return;
     const timer = setInterval(() => { void (mode === "apps" ? refreshApps() : refreshProcesses()); }, 4_000);
     return () => clearInterval(timer);
-  }, [macOnline, mode, refreshApps, refreshProcesses]);
+  }, [macOnline, mode, refreshApps, refreshProcesses]));
 
   const header = <LiveHeader mode={mode} setMode={setMode} error={error} macOnline={remote.macOnline} />;
 
@@ -179,7 +179,7 @@ const ProcessCard = memo(function ProcessCard({ process }: { process: ProcessSna
     setBusy(true); setError(undefined);
     try {
       const command = await remote.prepareCommand("utility.maintenance.process-terminate", { pid: process.pid, expected_start_time: process.startedAt });
-      router.push({ pathname: "/confirm", params: { command: JSON.stringify(command) } });
+      router.push({ pathname: "/confirm", params: { id: command.commandID } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The process action could not be prepared."); }
     finally { setBusy(false); }
   };
@@ -245,7 +245,7 @@ const ApplicationCard = memo(function ApplicationCard({ application }: { applica
         : application.running && application.pid
           ? await remote.prepareCommand("utility.windows.activate-app", { pid: application.pid })
           : await remote.prepareCommand("utility.windows.launch-app", { bundle_identifier: application.bundleIdentifier });
-      router.push({ pathname: "/confirm", params: { command: JSON.stringify(command) } });
+      router.push({ pathname: "/confirm", params: { id: command.commandID } });
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The application action could not be prepared."); }
     finally { setBusy(undefined); }
   };

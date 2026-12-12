@@ -58,13 +58,14 @@ export default function CommandResultScreen() {
 
   return (
     <ScrollView style={styles.scroll} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-      <ScreenHeader eyebrow="Remote command" title={pending ? "Working on it" : succeeded ? "Completed" : "Could not complete"} detail={pending ? "The Mac accepted the request. This screen updates as soon as it responds." : title} />
+      <ScreenHeader eyebrow="Remote command" title={remote.demo && live ? "Demo complete" : pending ? "Working on it" : succeeded ? "Completed" : "Could not complete"} detail={pending ? "Waiting for a response from the Mac." : title} />
       <Card>
         <View style={styles.resultHeader}><Tag tone={pending ? "neutral" : succeeded ? "accent" : "danger"}>{pending ? "In progress" : succeeded ? "Completed" : "Failed"}</Tag><Text style={[styles.time, { color: theme.secondary }]}>{live?.completedAt ? new Date(live.completedAt).toLocaleTimeString() : "Waiting…"}</Text></View>
         <Text selectable style={[styles.actionTitle, { color: theme.text }]}>{title}</Text>
         <Text selectable style={[styles.commandID, { color: theme.secondary }]}>{id}</Text>
       </Card>
 
+      {remote.demo ? <InlineNotice title="Simulated action" message="No Mac was contacted or changed." /> : null}
       {pending ? <InlineNotice title="Nothing needs to stay open" message="You can leave this screen. MacScope will retain the result and notify you according to your settings." /> : null}
       {live?.errorMessage || errorCode ? <InlineNotice title="The Mac reported an error" message={live?.errorMessage ?? errorCode ?? "Unknown error"} tone="danger" /> : null}
 

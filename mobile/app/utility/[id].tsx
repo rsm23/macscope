@@ -53,7 +53,7 @@ export default function UtilityDetailScreen() {
         await remote.applyCommand(command);
         router.replace({ pathname: "/command/[id]", params: { id: command.commandID, actionID: command.actionID } });
       } else {
-        router.push({ pathname: "/confirm", params: { command: JSON.stringify(command) } });
+        router.push({ pathname: "/confirm", params: { id: command.commandID } });
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The utility could not be prepared.");

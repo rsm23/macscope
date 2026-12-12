@@ -8,6 +8,9 @@ export function parsePairingURL(pairingURL: string): { relayURL: string; token: 
   if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname))) {
     throw new Error("Pairing requires HTTPS, except for local relay development.");
   }
+  if (url.username || url.password || url.pathname !== "/pair" || url.search) {
+    throw new Error("Use the original pairing link from MacScope.");
+  }
   const params = new URLSearchParams(url.hash.replace(/^#/u, ""));
   const token = params.get("token");
   if (!token) throw new Error("The pairing URL does not contain its one-time token.");

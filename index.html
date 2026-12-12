@@ -13,16 +13,18 @@
       property="og:description"
       content="Live system telemetry, deep process control, and a complete utility belt — built natively for Apple silicon."
     />
+    <link rel="canonical" href="https://macscope.seifelmoulouk.com/" />
+    <meta property="og:url" content="https://macscope.seifelmoulouk.com/" />
     <meta property="og:type" content="website" />
     <meta
       property="og:image"
-      content="https://rsm23.github.io/macscope/assets/macscope-overview.png"
+      content="https://macscope.seifelmoulouk.com/assets/macscope-overview.png"
     />
     <title>MacScope — Native system intelligence for macOS</title>
     <link rel="icon" href="assets/macscope-app-icon.png" type="image/png" />
     <link rel="apple-touch-icon" href="assets/macscope-app-icon.png" />
-    <link rel="stylesheet" href="styles.css?v=0.1.4-1" />
-    <script src="app.js" defer></script>
+    <link rel="stylesheet" href="styles.css?v=0.1.5-1" />
+    <script src="app.js?v=0.1.5" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -78,8 +80,8 @@
             natively for Apple silicon.
           </p>
           <div class="hero__actions reveal">
-            <a class="button button--primary magnetic" href="https://github.com/rsm23/macscope/releases/download/v0.1.4/MacScope-0.1.4-arm64.dmg">
-              <span>Download MacScope 0.1.4 for macOS</span>
+            <a class="button button--primary magnetic" href="https://github.com/rsm23/macscope/releases/download/v0.1.5/MacScope-0.1.5-arm64.dmg">
+              <span>Download MacScope 0.1.5 for macOS</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 17h12" /></svg>
             </a>
             <a class="button button--ghost magnetic" href="https://github.com/rsm23/macscope" target="_blank" rel="noreferrer">
@@ -99,14 +101,16 @@
           <div class="hero-orbit hero-orbit--one" aria-hidden="true"></div>
           <div class="hero-orbit hero-orbit--two" aria-hidden="true"></div>
           <figure class="app-frame app-frame--hero" data-tilt>
-            <img
-              src="assets/macscope-overview.png"
-              width="2400"
-              height="1290"
-              alt="MacScope Overview showing live CPU, memory, network, process, and system pulse telemetry"
-              fetchpriority="high"
-            />
-            <figcaption>Live on this Mac</figcaption>
+            <a class="screenshot" href="assets/macscope-overview.png" title="Open full-size screenshot">
+              <img
+                src="assets/macscope-overview.png"
+                width="2400"
+                height="1290"
+                alt="MacScope Overview showing live CPU, memory, network, process, and system pulse telemetry"
+                fetchpriority="high"
+              />
+            </a>
+            <figcaption>System overview</figcaption>
           </figure>
           <div class="telemetry-float telemetry-float--cpu" aria-hidden="true">
             <span>CPU</span>
@@ -164,13 +168,15 @@
         </div>
 
         <figure class="app-frame app-frame--process reveal-media" data-tilt>
-          <img
-            src="assets/macscope-processes.png"
-            width="2400"
-            height="1290"
-            alt="MacScope Processes view with process charts, resource usage, and sortable process table"
-            loading="lazy"
-          />
+          <a class="screenshot" href="assets/macscope-processes.png" title="Open full-size screenshot">
+            <img
+              src="assets/macscope-processes.png"
+              width="2400"
+              height="1290"
+              alt="MacScope Processes view with process charts, resource usage, and sortable process table"
+              loading="lazy"
+            />
+          </a>
         </figure>
       </section>
 
@@ -220,13 +226,15 @@
         </p>
 
         <figure class="app-frame app-frame--utilities reveal-media" data-tilt>
-          <img
-            src="assets/macscope-utilities.png"
-            width="2400"
-            height="1290"
-            alt="MacScope Utilities Sound view with system output and independent per-app volume controls"
-            loading="lazy"
-          />
+          <a class="screenshot" href="assets/macscope-utilities.png" title="Open full-size screenshot">
+            <img
+              src="assets/macscope-utilities.png"
+              width="2400"
+              height="1290"
+              alt="MacScope Utilities Sound view with system output and independent per-app volume controls"
+              loading="lazy"
+            />
+          </a>
         </figure>
       </section>
 
@@ -292,13 +300,15 @@
 
       <section class="features section" id="features" aria-labelledby="features-title">
         <figure class="app-frame app-frame--features reveal-media" data-tilt>
-          <img
-            src="assets/macscope-features.png"
-            width="2400"
-            height="1290"
-            alt="MacScope macOS Features catalog with direct controls, settings guides, and protected actions"
-            loading="lazy"
-          />
+          <a class="screenshot" href="assets/macscope-features.png" title="Open full-size screenshot">
+            <img
+              src="assets/macscope-features.png"
+              width="2400"
+              height="1290"
+              alt="MacScope macOS Features catalog with direct controls, settings guides, and protected actions"
+              loading="lazy"
+            />
+          </a>
         </figure>
 
         <div class="features__copy section-copy">
@@ -373,18 +383,18 @@
           <p class="section-index reveal">07 / MACSCOPE</p>
           <h2 id="cta-title" class="reveal">Know more. Reach less.</h2>
           <p class="reveal">
-            The system monitor and the toolbox, together in one fast, private, native app.
+            MacScope 0.1.5 uses less memory during long monitoring sessions and refreshes the process tree faster.
           </p>
           <div class="final-cta__actions reveal">
-            <a class="button button--primary magnetic" href="https://github.com/rsm23/macscope/releases/download/v0.1.4/MacScope-0.1.4-arm64.dmg">
-              <span>Download MacScope 0.1.4 for macOS</span>
+            <a class="button button--primary magnetic" href="https://github.com/rsm23/macscope/releases/download/v0.1.5/MacScope-0.1.5-arm64.dmg">
+              <span>Download MacScope 0.1.5 for macOS</span>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10M6 9l4 4 4-4M4 17h12" /></svg>
             </a>
             <p class="download-note">
               Signed with an Apple Developer ID, notarized by Apple, and stapled for Gatekeeper verification. Requires macOS 14 or newer on Apple silicon.
             </p>
-            <a class="text-link" href="https://github.com/rsm23/macscope/releases/tag/v0.1.4" target="_blank" rel="noreferrer">
-              0.1.4 release notes and ZIP download <span aria-hidden="true">↗</span>
+            <a class="text-link" href="https://github.com/rsm23/macscope/releases/tag/v0.1.5" target="_blank" rel="noreferrer">
+              0.1.5 release notes and ZIP download <span aria-hidden="true">↗</span>
             </a>
             <div id="windows-download" class="platform-status reveal">
               <h3>Windows</h3>
@@ -404,7 +414,7 @@
         <span>MacScope</span>
       </a>
       <nav aria-label="Footer navigation">
-        <a href="https://github.com/rsm23/macscope/releases/download/v0.1.4/MacScope-0.1.4-arm64.dmg">macOS 0.1.4</a>
+        <a href="https://github.com/rsm23/macscope/releases/download/v0.1.5/MacScope-0.1.5-arm64.dmg">macOS 0.1.5</a>
         <a href="#windows-download">Windows availability</a>
         <a href="https://github.com/rsm23/macscope" target="_blank" rel="noreferrer">GitHub</a>
         <a href="https://github.com/rsm23/macscope/blob/main/docs/MCP_SERVER.md" target="_blank" rel="noreferrer">MCP Server</a>

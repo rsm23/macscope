@@ -463,9 +463,9 @@ img {
 .hero__visual {
   position: relative;
   z-index: 2;
-  width: min(69vw, 76rem);
+  width: min(96%, 76rem);
   min-width: 0;
-  margin-right: -22vw;
+  justify-self: end;
   perspective: 1500px;
   transform: translateY(3rem);
 }
@@ -492,6 +492,8 @@ img {
   border-radius: inherit;
   background: linear-gradient(115deg, rgba(255,255,255,0.08), transparent 18%, transparent 82%, rgba(39,135,255,0.08));
 }
+
+.screenshot { display: block; border-radius: inherit; cursor: zoom-in; }
 
 .app-frame img {
   width: 100%;
@@ -522,7 +524,7 @@ img {
 
 .app-frame--hero {
   width: 100%;
-  transform: rotateY(-9deg) rotateX(2deg) rotateZ(-1deg);
+  transform: rotateY(-3deg) rotateX(1deg) rotateZ(-1deg);
   transform-origin: left center;
 }
 
@@ -568,8 +570,8 @@ img {
 }
 
 .telemetry-float--cpu {
-  top: 12%;
-  left: -3%;
+  bottom: calc(100% + 1.25rem);
+  left: 3%;
   animation: float-a 6s ease-in-out infinite;
 }
 
@@ -583,8 +585,8 @@ img {
 }
 
 .telemetry-float--memory {
-  right: 17%;
-  bottom: 1%;
+  right: 5%;
+  top: calc(100% + 1rem);
   display: flex;
   align-items: center;
   gap: 1.25rem;
@@ -750,7 +752,7 @@ img {
 }
 
 .app-frame--process {
-  width: min(72vw, 75rem);
+  width: min(100%, 75rem);
   transform: perspective(1500px) rotateY(-4deg) rotateX(1.5deg);
 }
 
@@ -867,7 +869,7 @@ img {
 }
 
 .app-frame--utilities {
-  width: min(92vw, 86rem);
+  width: min(100%, 86rem);
   margin: 0 auto;
   transform: perspective(1600px) rotateX(2.2deg);
 }
@@ -986,8 +988,7 @@ img {
 }
 
 .app-frame--features {
-  width: min(72vw, 76rem);
-  margin-left: -10vw;
+  width: min(100%, 76rem);
   transform: perspective(1500px) rotateY(5deg) rotateX(1.5deg);
 }
 
@@ -1331,19 +1332,6 @@ img {
   box-shadow: 0 2.2rem 5rem rgba(0, 0, 0, 0.5), 0 0 2.4rem rgba(22, 135, 255, 0.12);
 }
 
-.phone::before {
-  position: absolute;
-  top: 0.85rem;
-  left: 50%;
-  z-index: 3;
-  width: 32%;
-  height: 1rem;
-  border-radius: 99px;
-  content: "";
-  background: #020508;
-  transform: translateX(-50%);
-}
-
 .phone img {
   width: 100%;
   height: auto;
@@ -1424,8 +1412,8 @@ img {
 
   .hero__copy { width: min(46rem, 90%); }
   .hero h1 { font-size: clamp(4.2rem, 11vw, 7rem); }
-  .hero__visual { width: 92vw; margin: 5rem -19vw -2rem 18vw; transform: none; }
-  .telemetry-float--cpu { left: -8%; }
+  .hero__visual { width: 96%; margin: 8rem auto 0; transform: none; }
+
   .scroll-cue { display: none; }
 
   .monitor,
@@ -1439,7 +1427,6 @@ img {
     max-width: 42rem;
   }
 
-  .app-frame--process { width: 92vw; margin-right: -10vw; }
   .toolkit {
     background:
       linear-gradient(180deg, rgba(5, 13, 23, 0.96), rgba(3, 8, 14, 0.76)),
@@ -1449,7 +1436,6 @@ img {
   .toolkit__list { width: 100%; margin-top: 4rem; }
   .surface-strip { grid-template-columns: 1fr 1.45fr; gap: 3rem; }
   .features__copy { order: -1; margin-left: auto; }
-  .app-frame--features { width: 92vw; margin-left: -10vw; }
   .remote__copy { max-width: 43rem; }
   .remote__visual { width: min(52rem, 100%); min-height: 39rem; margin: 0 auto; }
 }
@@ -1501,9 +1487,8 @@ img {
   .hero__actions { align-items: stretch; }
   .hero__actions .button { flex: 1 1 100%; width: 100%; }
   .hero__visual { width: 100%; margin: 5.5rem 0 0; }
-  .app-frame--hero { transform: rotateY(-8deg) rotateZ(-1deg); }
-  .telemetry-float--cpu { top: -8%; left: 2%; }
-  .telemetry-float--memory { right: 25%; bottom: -9%; }
+  .app-frame--hero, .app-frame.reveal-media.is-visible { transform: none; }
+  .telemetry-float { display: none; }
 
   .manifesto,
   .section { padding-top: 6.5rem; padding-bottom: 6.5rem; }
@@ -1517,7 +1502,7 @@ img {
 
   .capability-rail {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(6rem, 100%), 1fr));
     margin-right: 0;
     margin-left: 0;
     padding: 0;
@@ -1541,10 +1526,9 @@ img {
 
   .remote { gap: 2.8rem; }
   .remote__principles li { grid-template-columns: 1fr; gap: 0.4rem; }
-  .remote__visual { width: 120%; min-height: 25rem; margin-left: -10%; }
-  .phone--pairing { width: min(15rem, 58%); }
+  .remote__visual { width: 100%; min-height: 25rem; }
+  .phone--pairing { width: min(15rem, 68%); }
   .phone { margin: 0 -0.38rem; padding: 0.22rem; border-radius: 1.2rem; }
-  .phone::before { top: 0.5rem; height: 0.55rem; }
   .phone img { border-radius: 1rem; }
   .platform-note { flex-basis: 100%; margin: 0.25rem 0 0; }
   .remote-callout { min-width: 9.5rem; padding: 0.75rem 0.8rem; }
@@ -1557,6 +1541,8 @@ img {
   .final-cta { min-height: 40rem; padding-top: 6rem; padding-bottom: 6rem; }
   .final-cta h2 { font-size: clamp(3.5rem, 15vw, 5.4rem); }
 
+  .final-cta__actions, .final-cta__inner { min-width: 0; max-width: 100%; }
+  .button { padding: 0.65rem 0.85rem; text-align: center; }
   .site-footer { grid-template-columns: 1fr; }
   .site-footer nav { justify-content: flex-start; }
 }

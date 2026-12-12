@@ -91,8 +91,12 @@ document.querySelectorAll("[data-capability]").forEach((button) => {
 
 if (!reduceMotion && window.matchMedia("(pointer: fine)").matches) {
   document.querySelectorAll("[data-tilt]").forEach((frame) => {
-    const baseTransform = getComputedStyle(frame).transform;
+    let baseTransform;
+    frame.addEventListener("pointerenter", () => {
+      baseTransform = getComputedStyle(frame).transform;
+    });
     frame.addEventListener("pointermove", (event) => {
+      if (!baseTransform || window.innerWidth <= 760) return;
       const bounds = frame.getBoundingClientRect();
       const x = (event.clientX - bounds.left) / bounds.width - 0.5;
       const y = (event.clientY - bounds.top) / bounds.height - 0.5;

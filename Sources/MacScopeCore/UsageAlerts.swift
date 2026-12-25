@@ -7,6 +7,10 @@ public enum UsageAlertMetric: String, CaseIterable, Codable, Hashable, Sendable,
     case systemPowerWatts
     case processGroupCPUPercent
     case processGroupMemoryGiB
+    case thermalSensorCelsius
+    case lowDiskSpaceGiB
+    case batteryTemperatureCelsius
+    case lowBatteryPercent
 
     public var id: Self { self }
 
@@ -17,19 +21,32 @@ public enum UsageAlertMetric: String, CaseIterable, Codable, Hashable, Sendable,
         case .systemPowerWatts: "System power"
         case .processGroupCPUPercent: "App group CPU"
         case .processGroupMemoryGiB: "App group memory"
+        case .thermalSensorCelsius: "Thermal sensor"
+        case .lowDiskSpaceGiB: "Low disk space"
+        case .batteryTemperatureCelsius: "Battery temperature"
+        case .lowBatteryPercent: "Low battery"
         }
     }
 
     public var unit: String {
         switch self {
-        case .systemCPUPercent, .systemRAMPercent, .processGroupCPUPercent: "%"
+        case .systemCPUPercent, .systemRAMPercent, .processGroupCPUPercent, .lowBatteryPercent: "%"
         case .systemPowerWatts: "W"
-        case .processGroupMemoryGiB: "GiB"
+        case .processGroupMemoryGiB, .lowDiskSpaceGiB: "GiB"
+        case .thermalSensorCelsius, .batteryTemperatureCelsius: "°C"
+        }
+    }
+
+    /// True when the alert fires as values drop to or below the threshold (e.g., low disk space or low battery).
+    public var isBelowThreshold: Bool {
+        switch self {
+        case .lowDiskSpaceGiB, .lowBatteryPercent: true
+        default: false
         }
     }
 }
 
-/// One independently configurable usage threshold and its lower rearm point.
+/// One independently configurable usage threshold and its rearm point.
 public struct UsageAlertRule: Identifiable, Codable, Hashable, Sendable {
     public var id: UsageAlertMetric { metric }
     public let metric: UsageAlertMetric
@@ -45,7 +62,7 @@ public struct UsageAlertRule: Identifiable, Codable, Hashable, Sendable {
     ) {
         self.metric = metric
         self.threshold = threshold
-        self.rearmThreshold = rearmThreshold ?? threshold * 0.9
+        self.rearmThreshold = rearmThreshold ?? (metric.isBelowThreshold ? threshold * 1.15 : threshold * 0.9)
         self.isEnabled = isEnabled
     }
 }
@@ -91,7 +108,11 @@ public struct UsageAlertConfiguration: Codable, Hashable, Sendable {
             UsageAlertRule(metric: .systemRAMPercent, threshold: 90),
             UsageAlertRule(metric: .systemPowerWatts, threshold: 60),
             UsageAlertRule(metric: .processGroupCPUPercent, threshold: 100),
-            UsageAlertRule(metric: .processGroupMemoryGiB, threshold: 4)
+            UsageAlertRule(metric: .processGroupMemoryGiB, threshold: 4),
+            UsageAlertRule(metric: .thermalSensorCelsius, threshold: 95, rearmThreshold: 88, isEnabled: false),
+            UsageAlertRule(metric: .lowDiskSpaceGiB, threshold: 20, rearmThreshold: 25, isEnabled: false),
+            UsageAlertRule(metric: .batteryTemperatureCelsius, threshold: 42, rearmThreshold: 38, isEnabled: false),
+            UsageAlertRule(metric: .lowBatteryPercent, threshold: 15, rearmThreshold: 20, isEnabled: false)
         ]
     )
 }
@@ -208,12 +229,15 @@ public struct UsageAlertEvaluator: Sendable {
 
         var seenMetrics = Set<UsageAlertMetric>()
         let rules = configuration.rules.filter { rule in
-            rule.isEnabled
+            let validRearm = rule.metric.isBelowThreshold
+                ? rule.rearmThreshold > rule.threshold
+                : rule.rearmThreshold < rule.threshold
+            return rule.isEnabled
                 && rule.threshold.isFinite
                 && rule.threshold > 0
                 && rule.rearmThreshold.isFinite
                 && rule.rearmThreshold >= 0
-                && rule.rearmThreshold < rule.threshold
+                && validRearm
                 && seenMetrics.insert(rule.metric).inserted
         }
         let enabledMetrics = Set(rules.map(\.metric))
@@ -276,6 +300,27 @@ public struct UsageAlertEvaluator: Sendable {
                 eventSubject: .system,
                 value: validNonnegative(snapshot.battery.systemPowerWatts)
             )]
+        case .thermalSensorCelsius:
+            let hottest = snapshot.deep.sensors.values.filter { $0.isFinite && $0 > 0 && $0 < 150 }.max()
+            return [Candidate(stateSubject: .system, eventSubject: .system, value: hottest)]
+        case .lowDiskSpaceGiB:
+            let rootDisk = snapshot.disks.first(where: { $0.mountPoint == "/" }) ?? snapshot.disks.first
+            let availableGiB = rootDisk.map { Double($0.available) / 1_073_741_824 }
+            return [Candidate(stateSubject: .system, eventSubject: .system, value: validNonnegative(availableGiB))]
+        case .batteryTemperatureCelsius:
+            return [Candidate(
+                stateSubject: .system,
+                eventSubject: .system,
+                value: validNonnegative(snapshot.battery.temperatureCelsius)
+            )]
+        case .lowBatteryPercent:
+            let charge: Double?
+            if snapshot.battery.isCharging {
+                charge = nil
+            } else {
+                charge = snapshot.battery.chargePercent.flatMap(validPercentage)
+            }
+            return [Candidate(stateSubject: .system, eventSubject: .system, value: charge)]
         case .processGroupCPUPercent, .processGroupMemoryGiB:
             return roots.compactMap { node in
                 guard let startedAt = node.process.startedAt else { return nil }
@@ -326,14 +371,20 @@ public struct UsageAlertEvaluator: Sendable {
             return nil
         }
 
-        if value <= rule.rearmThreshold {
+        let shouldRearm = rule.metric.isBelowThreshold
+            ? value >= rule.rearmThreshold
+            : value <= rule.rearmThreshold
+        if shouldRearm {
             state.isArmed = true
             state.aboveSince = nil
             states[key] = state
             return nil
         }
 
-        guard value >= rule.threshold else {
+        let breached = rule.metric.isBelowThreshold
+            ? value <= rule.threshold
+            : value >= rule.threshold
+        guard breached else {
             state.aboveSince = nil
             states[key] = state
             return nil
@@ -399,6 +450,18 @@ public struct UsageAlertEvaluator: Sendable {
         case (.systemPowerWatts, .system):
             title = "High system power usage"
             message = "System power is at \(valueText), above the \(thresholdText) alert threshold."
+        case (.thermalSensorCelsius, .system):
+            title = "High Mac temperature"
+            message = "Hottest thermal sensor reached \(valueText), above the \(thresholdText) alert threshold."
+        case (.lowDiskSpaceGiB, .system):
+            title = "Low disk space"
+            message = "Available boot volume storage dropped to \(valueText), below the \(thresholdText) alert threshold."
+        case (.batteryTemperatureCelsius, .system):
+            title = "High battery temperature"
+            message = "Battery temperature reached \(valueText), above the \(thresholdText) alert threshold."
+        case (.lowBatteryPercent, .system):
+            title = "Low battery charge"
+            message = "Battery is at \(valueText) while discharging, below the \(thresholdText) alert threshold."
         case (.processGroupCPUPercent, .processGroup(let group)):
             title = "High CPU usage: \(group.name)"
             message = groupMessage(
@@ -444,12 +507,14 @@ public struct UsageAlertEvaluator: Sendable {
 
     private func display(_ value: Double, for metric: UsageAlertMetric) -> String {
         switch metric {
-        case .systemCPUPercent, .systemRAMPercent, .processGroupCPUPercent:
+        case .systemCPUPercent, .systemRAMPercent, .processGroupCPUPercent, .lowBatteryPercent:
             return String(format: "%.1f%%", value)
         case .systemPowerWatts:
             return String(format: "%.1f W", value)
-        case .processGroupMemoryGiB:
+        case .processGroupMemoryGiB, .lowDiskSpaceGiB:
             return String(format: "%.2f GiB", value)
+        case .thermalSensorCelsius, .batteryTemperatureCelsius:
+            return String(format: "%.1f °C", value)
         }
     }
 }

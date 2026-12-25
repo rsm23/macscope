@@ -8,6 +8,8 @@ enum ProcessSortField: String, CaseIterable, Sendable {
     case cpuPercent
     case residentMemory
     case threads
+    case readRate
+    case writeRate
     case bytesRead
     case bytesWritten
     case state
@@ -15,7 +17,7 @@ enum ProcessSortField: String, CaseIterable, Sendable {
     var defaultAscending: Bool {
         switch self {
         case .name, .pid, .state: true
-        case .cpuPercent, .residentMemory, .threads, .bytesRead, .bytesWritten: false
+        case .cpuPercent, .residentMemory, .threads, .readRate, .writeRate, .bytesRead, .bytesWritten: false
         }
     }
 }
@@ -39,6 +41,10 @@ struct ProcessSortRule: Equatable, Sendable {
             primaryOrder = Self.compare(lhs.residentMemory, rhs.residentMemory)
         case .threads:
             primaryOrder = Self.compare(lhs.threads, rhs.threads)
+        case .readRate:
+            primaryOrder = Self.compare(lhs.readBytesPerSecond, rhs.readBytesPerSecond)
+        case .writeRate:
+            primaryOrder = Self.compare(lhs.writeBytesPerSecond, rhs.writeBytesPerSecond)
         case .bytesRead:
             primaryOrder = Self.compare(lhs.bytesRead, rhs.bytesRead)
         case .bytesWritten:
@@ -78,6 +84,8 @@ struct ProcessTableRow: Identifiable, Hashable, Sendable {
     var threads: Int32 { node.threads }
     var bytesRead: UInt64 { node.bytesRead }
     var bytesWritten: UInt64 { node.bytesWritten }
+    var readBytesPerSecond: Double { node.readBytesPerSecond }
+    var writeBytesPerSecond: Double { node.writeBytesPerSecond }
     var state: String { node.state }
     var descendantCount: Int { node.descendantCount }
     var hasChildren: Bool { node.children != nil }
@@ -97,6 +105,7 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
     let disclosureEnabled: Bool
     let onSort: (ProcessSortRule) -> Void
     let onToggleExpansion: (Int32) -> Void
+    let onInspect: ((ProcessSnapshot) -> Void)?
     let onAction: (ProcessActionKind, ProcessSnapshot) -> Void
 
     init(
@@ -106,6 +115,7 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
         disclosureEnabled: Bool = true,
         onSort: @escaping (ProcessSortRule) -> Void,
         onToggleExpansion: @escaping (Int32) -> Void,
+        onInspect: ((ProcessSnapshot) -> Void)? = nil,
         onAction: @escaping (ProcessActionKind, ProcessSnapshot) -> Void
     ) {
         self.rows = rows
@@ -114,6 +124,7 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
         self.disclosureEnabled = disclosureEnabled
         self.onSort = onSort
         self.onToggleExpansion = onToggleExpansion
+        self.onInspect = onInspect
         self.onAction = onAction
     }
 
@@ -140,9 +151,14 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
         Self.addColumn(.cpuPercent, title: "CPU", width: 72, minimumWidth: 62, maximumWidth: 110, to: tableView)
         Self.addColumn(.residentMemory, title: "Memory", width: 95, minimumWidth: 78, maximumWidth: 150, to: tableView)
         Self.addColumn(.threads, title: "Threads", width: 70, minimumWidth: 62, maximumWidth: 105, to: tableView)
+        Self.addColumn(.readRate, title: "Read/s", width: 82, minimumWidth: 68, maximumWidth: 120, to: tableView)
+        Self.addColumn(.writeRate, title: "Write/s", width: 82, minimumWidth: 68, maximumWidth: 120, to: tableView)
         Self.addColumn(.bytesRead, title: "Read", width: 85, minimumWidth: 72, maximumWidth: 140, to: tableView)
         Self.addColumn(.bytesWritten, title: "Written", width: 85, minimumWidth: 72, maximumWidth: 140, to: tableView)
         Self.addColumn(.state, title: "State", width: 80, minimumWidth: 70, maximumWidth: 150, to: tableView)
+
+        tableView.target = context.coordinator
+        tableView.doubleAction = #selector(Coordinator.handleDoubleClick(_:))
 
         let menu = NSMenu(title: "Process")
         menu.delegate = context.coordinator
@@ -267,11 +283,23 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
             }
 
             contextProcess = rows[tableView.clickedRow].process
+            menu.addItem(Self.menuItem(title: "Inspect Process…", action: #selector(inspectSelected(_:)), target: self))
+            menu.addItem(.separator())
             menu.addItem(Self.menuItem(title: "Terminate", action: #selector(terminate(_:)), target: self))
             menu.addItem(Self.menuItem(title: "Force Quit", action: #selector(forceQuit(_:)), target: self))
             menu.addItem(.separator())
             menu.addItem(Self.menuItem(title: "Stop", action: #selector(stop(_:)), target: self))
             menu.addItem(Self.menuItem(title: "Resume", action: #selector(resume(_:)), target: self))
+        }
+
+        @objc func handleDoubleClick(_ sender: Any?) {
+            guard let tableView, rows.indices.contains(tableView.clickedRow) else { return }
+            parent.onInspect?(rows[tableView.clickedRow].process)
+        }
+
+        @objc private func inspectSelected(_ sender: Any?) {
+            guard let contextProcess else { return }
+            parent.onInspect?(contextProcess)
         }
 
         @objc private func terminate(_ sender: Any?) { perform(.terminate) }
@@ -364,6 +392,14 @@ struct ProcessVirtualizedTable: NSViewRepresentable {
             case .cpuPercent: "\(row.cpuPercent.formatted(.number.precision(.fractionLength(0...1))))%"
             case .residentMemory: ByteCountFormatter.macScope(row.residentMemory)
             case .threads: row.threads.formatted()
+            case .readRate:
+                row.readBytesPerSecond >= 1
+                    ? "\(ByteCountFormatter.macScope(UInt64(row.readBytesPerSecond)))/s"
+                    : "—"
+            case .writeRate:
+                row.writeBytesPerSecond >= 1
+                    ? "\(ByteCountFormatter.macScope(UInt64(row.writeBytesPerSecond)))/s"
+                    : "—"
             case .bytesRead: ByteCountFormatter.macScope(row.bytesRead)
             case .bytesWritten: ByteCountFormatter.macScope(row.bytesWritten)
             case .state: row.state

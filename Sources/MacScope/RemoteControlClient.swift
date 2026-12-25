@@ -101,6 +101,8 @@ final class MacScopeRemoteControlClient {
     var lastError: String?
     var lastConnectedAt: Date?
     var isRefreshingPairing = false
+    var historyProvider: (@MainActor (HistoryTimeRange) async -> MacScopeMCPJSONValue)?
+    var sessionStatusProvider: (@MainActor () -> (keepAwakeActive: Bool, keepAwakeEndsAt: Date?, focusTimerActive: Bool, focusTimerLabel: String?))?
 
     private enum PendingFeatureHub {
         case change(module: UtilityFeatureModule, enabled: Bool, token: String, confirmation: String, expiresAt: Date)
@@ -351,13 +353,19 @@ final class MacScopeRemoteControlClient {
         if let lastMetricSentAt, snapshot.timestamp.timeIntervalSince(lastMetricSentAt) < 0.9 { return }
         lastMetricSentAt = snapshot.timestamp
         let alertIsActive = lastAlertAt.map { snapshot.timestamp.timeIntervalSince($0) < 60 } ?? false
+        let sessionStatus: (keepAwakeActive: Bool, keepAwakeEndsAt: Date?, focusTimerActive: Bool, focusTimerLabel: String?) =
+            sessionStatusProvider?() ?? (keepAwakeActive: false, keepAwakeEndsAt: nil, focusTimerActive: false, focusTimerLabel: nil)
         Task {
             await sendEncoded(
                 kind: .metricFrame,
                 value: MacScopeRemoteMetricFrameV1(
                     snapshot: snapshot,
                     alertState: alertIsActive ? "alert" : "normal",
-                    activeAlertCount: alertIsActive ? 1 : 0
+                    activeAlertCount: alertIsActive ? 1 : 0,
+                    keepAwakeActive: sessionStatus.keepAwakeActive,
+                    keepAwakeEndsAt: sessionStatus.keepAwakeEndsAt,
+                    focusTimerActive: sessionStatus.focusTimerActive,
+                    focusTimerLabel: sessionStatus.focusTimerLabel
                 )
             )
         }
@@ -544,13 +552,23 @@ final class MacScopeRemoteControlClient {
         let processLimit: Int = if case .integer(let value)? = payload["processLimit"] { Int(value) } else { 100 }
         let processQuery: String? = if case .string(let value)? = payload["processQuery"] { value } else { nil }
         let collectionLimit: Int = if case .integer(let value)? = payload["collectionLimit"] { Int(value) } else { 150 }
-        let document = try await gateway.snapshot(.init(
+        let historyRangeRaw: String = if case .string(let value)? = payload["historyRange"] { value } else { HistoryTimeRange.oneHour.rawValue }
+        var document = try await gateway.snapshot(.init(
             sections: sections,
             includeSensitive: false,
             processLimit: min(max(processLimit, 0), 150),
             processQuery: processQuery,
             collectionLimit: min(max(collectionLimit, 1), 150)
         ))
+        if sections.contains(.history),
+           let range = HistoryTimeRange(rawValue: historyRangeRaw),
+           let historyPayload = await historyProvider?(range),
+           case .object(var root) = document,
+           case .object(var dataSection)? = root["data"] {
+            dataSection["history"] = historyPayload
+            root["data"] = .object(dataSection)
+            document = .object(root)
+        }
         await sendReply(kind: .snapshot, payload: document, id: envelope.id)
     }
 

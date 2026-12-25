@@ -48,8 +48,8 @@ There is no Windows release. This repository builds a native macOS application a
 
 - Live overview for CPU, memory, GPU/ANE availability, network traffic, process count, thermal state, and power
 - Aggregate and per-logical-core CPU usage with user/system breakdown and load averages
-- SQLite-backed 10-second samples and one-minute rollups
-- Optional Keychain-backed AES-GCM process history
+- SQLite-backed 10-second samples and one-minute rollups with an interactive **Historical Trends & Spike Replay** explorer (`1h · 6h · 24h · 7d · 30d`)
+- Optional Keychain-backed AES-GCM process history with timestamp scrubbing to inspect which apps drove past spikes
 - Redacted inventory JSON and locale-independent metrics CSV export
 - Raw JSON inspector and structured, searchable system snapshots
 
@@ -64,13 +64,14 @@ There is no Windows release. This repository builds a native macOS application a
 ### Network, storage, and SMART
 
 - Per-interface upload/download rates, addresses, packet counts, and errors
-- Mounted-volume capacity plus APFS physical-device deduplication
+- Live **Listening Ports & Open Connections** view (TCP/UDP IPv4/IPv6 across accessible processes) with port filtering, copy, reveal, and PID-safe termination
+- Mounted-volume capacity, APFS physical-device deduplication, and an interactive **Disk Space Map** folder analyzer with drill-down and Trash review
 - Live physical-disk read/write throughput, IOPS, interval bytes and operations, average request size, latency, service time, errors, retries, and cumulative driver counters
 - System-reported SMART health and all fields returned by `diskutil`
 
 ### Processes, startup, and hardware
 
-- Process CPU, memory, thread count, state, executable path, and cumulative disk I/O
+- Process CPU, memory, thread count, state, executable path, live disk read/write rates, cumulative disk I/O, and an interactive **Process Inspector** (open sockets, open files, code signing, parent/child tree, and live sparklines)
 - Search, sort, selection locking, hierarchical grouping, combined descendant values, and safe process signals
 - PID-safe privileged actions that re-read process start time before execution
 - LaunchAgent and LaunchDaemon discovery across user, local, and system domains
@@ -140,7 +141,7 @@ Every optional module can be installed or removed from the Features hub. The sys
 
 - Reviewed application uninstall-to-Trash with related-file discovery
 - Optional deeper user/system Library discovery with a Full Disk Access guide
-- Cache, log, and large-download discovery
+- Cache, log, developer cache (Xcode DerivedData, Simulator, SwiftPM, Homebrew, npm/pnpm/Yarn, Cargo, Gradle), and large-download discovery
 - Metadata-confirmed messaging-download retention and organization
 - Optional daily, recoverable Trash cleanup or collision-safe organization
 - App Store catalog and Homebrew update sources that can be enabled independently
@@ -184,6 +185,9 @@ App results support aliases, pinning, reveal, quit, confirmed force-quit, and re
 - Targets for apps, files, folders, websites, emitted key combinations, and MacScope actions
 - Nested media wheel for playback, tracks, and volume
 - Categorized global-shortcut editor with enable switches, key/modifier pickers, immediate registration, and duplicate detection
+- Native **Apple Shortcuts (`AppIntents`)** actions for system status, focus timers, Keep Awake, link cleanup, desktop toggles, and OCR
+- Bundled **macOS Desktop Widget (`WidgetKit`)** showing live CPU, memory, battery, power, thermal, and active timer/Keep Awake status
+- Verifiable **In-App Update Checker** in Settings → General with SHA-256 DMG verification before opening installers
 - Shortcuts for Command Bar, switcher, Quick Panel, radial launcher, shelf, and three screenshot actions
 
 ## macOS Features catalog

@@ -17,6 +17,14 @@ enum UsageAlertPreferences {
         static let processCPUThreshold = "usageAlerts.processCPU.threshold"
         static let processMemoryEnabled = "usageAlerts.processMemory.enabled"
         static let processMemoryThreshold = "usageAlerts.processMemory.threshold"
+        static let thermalSensorEnabled = "usageAlerts.thermalSensor.enabled"
+        static let thermalSensorThreshold = "usageAlerts.thermalSensor.threshold"
+        static let lowDiskSpaceEnabled = "usageAlerts.lowDiskSpace.enabled"
+        static let lowDiskSpaceThreshold = "usageAlerts.lowDiskSpace.threshold"
+        static let batteryTempEnabled = "usageAlerts.batteryTemp.enabled"
+        static let batteryTempThreshold = "usageAlerts.batteryTemp.threshold"
+        static let lowBatteryEnabled = "usageAlerts.lowBattery.enabled"
+        static let lowBatteryThreshold = "usageAlerts.lowBattery.threshold"
         static let sustainedSeconds = "usageAlerts.sustainedSeconds"
         static let cooldownMinutes = "usageAlerts.cooldownMinutes"
     }
@@ -27,6 +35,10 @@ enum UsageAlertPreferences {
         let systemPower = number(defaults, Key.systemPowerThreshold, fallback: 60, limitedTo: 1...500)
         let processCPU = number(defaults, Key.processCPUThreshold, fallback: 100, limitedTo: 1...10_000)
         let processMemory = number(defaults, Key.processMemoryThreshold, fallback: 4, limitedTo: 0.05...1_024)
+        let thermalSensor = number(defaults, Key.thermalSensorThreshold, fallback: 95, limitedTo: 40...120)
+        let lowDiskSpace = number(defaults, Key.lowDiskSpaceThreshold, fallback: 20, limitedTo: 1...500)
+        let batteryTemp = number(defaults, Key.batteryTempThreshold, fallback: 42, limitedTo: 25...65)
+        let lowBattery = number(defaults, Key.lowBatteryThreshold, fallback: 15, limitedTo: 5...50)
         let sustained = number(defaults, Key.sustainedSeconds, fallback: 10, limitedTo: 1...300)
         let cooldown = number(defaults, Key.cooldownMinutes, fallback: 5, limitedTo: 1...1_440)
 
@@ -62,6 +74,30 @@ enum UsageAlertPreferences {
                     threshold: processMemory,
                     rearmThreshold: processMemory * 0.85,
                     isEnabled: boolean(defaults, Key.processMemoryEnabled, fallback: true)
+                ),
+                UsageAlertRule(
+                    metric: .thermalSensorCelsius,
+                    threshold: thermalSensor,
+                    rearmThreshold: max(thermalSensor - 7, 1),
+                    isEnabled: boolean(defaults, Key.thermalSensorEnabled, fallback: false)
+                ),
+                UsageAlertRule(
+                    metric: .lowDiskSpaceGiB,
+                    threshold: lowDiskSpace,
+                    rearmThreshold: lowDiskSpace + 5,
+                    isEnabled: boolean(defaults, Key.lowDiskSpaceEnabled, fallback: false)
+                ),
+                UsageAlertRule(
+                    metric: .batteryTemperatureCelsius,
+                    threshold: batteryTemp,
+                    rearmThreshold: max(batteryTemp - 4, 1),
+                    isEnabled: boolean(defaults, Key.batteryTempEnabled, fallback: false)
+                ),
+                UsageAlertRule(
+                    metric: .lowBatteryPercent,
+                    threshold: lowBattery,
+                    rearmThreshold: min(lowBattery + 5, 100),
+                    isEnabled: boolean(defaults, Key.lowBatteryEnabled, fallback: false)
                 )
             ],
             sustainedDuration: .seconds(sustained),
@@ -89,14 +125,55 @@ enum UsageAlertPreferences {
 
 @MainActor
 final class UsageAlertNotificationController {
+    enum Category {
+        static let processAlert = "macscope.alert.process"
+    }
+
+    enum ActionID {
+        static let reveal = "macscope.alert.action.reveal"
+        static let pause = "macscope.alert.action.pause"
+        static let terminate = "macscope.alert.action.terminate"
+    }
+
     private let center: UNUserNotificationCenter?
     private let delegate: UsageAlertNotificationDelegate
+
+    var onRevealProcess: (@MainActor @Sendable (Int32, String) -> Void)? {
+        didSet { delegate.onRevealProcess = onRevealProcess }
+    }
 
     init(center: UNUserNotificationCenter? = .current()) {
         self.center = center
         let delegate = UsageAlertNotificationDelegate()
         self.delegate = delegate
         center?.delegate = delegate
+        registerCategories()
+    }
+
+    private func registerCategories() {
+        guard let center else { return }
+        let revealAction = UNNotificationAction(
+            identifier: ActionID.reveal,
+            title: "Reveal in MacScope",
+            options: [.foreground]
+        )
+        let pauseAction = UNNotificationAction(
+            identifier: ActionID.pause,
+            title: "Pause App",
+            options: []
+        )
+        let quitAction = UNNotificationAction(
+            identifier: ActionID.terminate,
+            title: "Quit App",
+            options: [.destructive]
+        )
+        let processCategory = UNNotificationCategory(
+            identifier: Category.processAlert,
+            actions: [revealAction, pauseAction, quitAction],
+            intentIdentifiers: [],
+            options: []
+        )
+        center.setNotificationCategories([processCategory])
     }
 
     func deliver(_ event: UsageAlertEvent) {
@@ -110,6 +187,14 @@ final class UsageAlertNotificationController {
             content.body = event.message
             content.sound = .default
             content.threadIdentifier = "MacScope usage alerts"
+            if case .processGroup(let group) = event.subject {
+                content.categoryIdentifier = Category.processAlert
+                content.userInfo = [
+                    "pid": Int(group.pid),
+                    "startedAt": group.startedAt.timeIntervalSince1970,
+                    "name": group.name
+                ]
+            }
             let request = UNNotificationRequest(
                 identifier: UUID().uuidString,
                 content: content,
@@ -121,11 +206,44 @@ final class UsageAlertNotificationController {
 }
 
 private final class UsageAlertNotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    var onRevealProcess: (@MainActor (Int32, String) -> Void)?
+
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .list, .sound]
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let userInfo = response.notification.request.content.userInfo
+        guard let pidValue = userInfo["pid"] as? Int,
+              let startedAtEpoch = userInfo["startedAt"] as? TimeInterval else { return }
+        let pid = Int32(pidValue)
+        let startedAt = Date(timeIntervalSince1970: startedAtEpoch)
+        let name = (userInfo["name"] as? String) ?? "PID \(pid)"
+
+        switch response.actionIdentifier {
+        case UsageAlertNotificationController.ActionID.reveal, UNNotificationDefaultActionIdentifier:
+            let handler = onRevealProcess
+            await MainActor.run {
+                NSApp.activate(ignoringOtherApps: true)
+                handler?(pid, name)
+            }
+        case UsageAlertNotificationController.ActionID.pause:
+            _ = try? await ProcessController.execute(
+                ProcessActionRequest(kind: .stop, pid: pid, expectedStartTime: startedAt)
+            )
+        case UsageAlertNotificationController.ActionID.terminate:
+            _ = try? await ProcessController.execute(
+                ProcessActionRequest(kind: .terminate, pid: pid, expectedStartTime: startedAt)
+            )
+        default:
+            break
+        }
     }
 }
 
@@ -143,6 +261,14 @@ struct UsageAlertsSettingsView: View {
     @AppStorage(UsageAlertPreferences.Key.processCPUThreshold) private var processCPUThreshold = 100.0
     @AppStorage(UsageAlertPreferences.Key.processMemoryEnabled) private var processMemoryEnabled = true
     @AppStorage(UsageAlertPreferences.Key.processMemoryThreshold) private var processMemoryThreshold = 4.0
+    @AppStorage(UsageAlertPreferences.Key.thermalSensorEnabled) private var thermalSensorEnabled = false
+    @AppStorage(UsageAlertPreferences.Key.thermalSensorThreshold) private var thermalSensorThreshold = 95.0
+    @AppStorage(UsageAlertPreferences.Key.lowDiskSpaceEnabled) private var lowDiskSpaceEnabled = false
+    @AppStorage(UsageAlertPreferences.Key.lowDiskSpaceThreshold) private var lowDiskSpaceThreshold = 20.0
+    @AppStorage(UsageAlertPreferences.Key.batteryTempEnabled) private var batteryTempEnabled = false
+    @AppStorage(UsageAlertPreferences.Key.batteryTempThreshold) private var batteryTempThreshold = 42.0
+    @AppStorage(UsageAlertPreferences.Key.lowBatteryEnabled) private var lowBatteryEnabled = false
+    @AppStorage(UsageAlertPreferences.Key.lowBatteryThreshold) private var lowBatteryThreshold = 15.0
     @AppStorage(UsageAlertPreferences.Key.sustainedSeconds) private var sustainedSeconds = 10.0
     @AppStorage(UsageAlertPreferences.Key.cooldownMinutes) private var cooldownMinutes = 5.0
 
@@ -201,6 +327,50 @@ struct UsageAlertsSettingsView: View {
                         range: 5...200,
                         step: 1,
                         unit: "W"
+                    )
+                    SettingsDivider()
+                    AlertThresholdRow(
+                        title: "Thermal sensor",
+                        detail: "Hottest live temperature sensor",
+                        icon: "thermometer.high",
+                        isEnabled: $thermalSensorEnabled,
+                        value: $thermalSensorThreshold,
+                        range: 50...115,
+                        step: 1,
+                        unit: "°C"
+                    )
+                    SettingsDivider()
+                    AlertThresholdRow(
+                        title: "Low disk space",
+                        detail: "Alert when boot volume free space drops below threshold",
+                        icon: "internaldrive.trianglebadge.exclamationmark",
+                        isEnabled: $lowDiskSpaceEnabled,
+                        value: $lowDiskSpaceThreshold,
+                        range: 5...250,
+                        step: 5,
+                        unit: "GiB"
+                    )
+                    SettingsDivider()
+                    AlertThresholdRow(
+                        title: "Battery temperature",
+                        detail: "Alert when battery pack temperature exceeds threshold",
+                        icon: "battery.100percent.bolt",
+                        isEnabled: $batteryTempEnabled,
+                        value: $batteryTempThreshold,
+                        range: 30...60,
+                        step: 1,
+                        unit: "°C"
+                    )
+                    SettingsDivider()
+                    AlertThresholdRow(
+                        title: "Low battery",
+                        detail: "Alert while discharging below threshold",
+                        icon: "battery.25percent",
+                        isEnabled: $lowBatteryEnabled,
+                        value: $lowBatteryThreshold,
+                        range: 5...45,
+                        step: 1,
+                        unit: "%"
                     )
                 }
             }
@@ -272,8 +442,12 @@ struct UsageAlertsSettingsView: View {
             String(alertsEnabled), String(systemCPUEnabled), String(systemCPUThreshold),
             String(systemRAMEnabled), String(systemRAMThreshold), String(systemPowerEnabled),
             String(systemPowerThreshold), String(processCPUEnabled), String(processCPUThreshold),
-            String(processMemoryEnabled), String(processMemoryThreshold), String(sustainedSeconds),
-            String(cooldownMinutes)
+            String(processMemoryEnabled), String(processMemoryThreshold),
+            String(thermalSensorEnabled), String(thermalSensorThreshold),
+            String(lowDiskSpaceEnabled), String(lowDiskSpaceThreshold),
+            String(batteryTempEnabled), String(batteryTempThreshold),
+            String(lowBatteryEnabled), String(lowBatteryThreshold),
+            String(sustainedSeconds), String(cooldownMinutes)
         ].joined(separator: "|")
     }
 

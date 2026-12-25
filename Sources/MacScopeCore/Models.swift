@@ -395,6 +395,8 @@ public struct ProcessSnapshot: Identifiable, Codable, Hashable, Sendable {
     public let threads: Int32
     public let bytesRead: UInt64
     public let bytesWritten: UInt64
+    public let readBytesPerSecond: Double
+    public let writeBytesPerSecond: Double
     public let startedAt: Date?
     public let availability: DataAvailability
 
@@ -411,6 +413,8 @@ public struct ProcessSnapshot: Identifiable, Codable, Hashable, Sendable {
         threads: Int32,
         bytesRead: UInt64,
         bytesWritten: UInt64,
+        readBytesPerSecond: Double = 0,
+        writeBytesPerSecond: Double = 0,
         startedAt: Date?,
         availability: DataAvailability = .available
     ) {
@@ -426,8 +430,36 @@ public struct ProcessSnapshot: Identifiable, Codable, Hashable, Sendable {
         self.threads = threads
         self.bytesRead = bytesRead
         self.bytesWritten = bytesWritten
+        self.readBytesPerSecond = readBytesPerSecond
+        self.writeBytesPerSecond = writeBytesPerSecond
         self.startedAt = startedAt
         self.availability = availability
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pid, parentPID, name, executablePath, userID, state, cpuPercent
+        case residentMemory, virtualMemory, threads, bytesRead, bytesWritten
+        case readBytesPerSecond, writeBytesPerSecond, startedAt, availability
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        pid = try container.decode(Int32.self, forKey: .pid)
+        parentPID = try container.decode(Int32.self, forKey: .parentPID)
+        name = try container.decode(String.self, forKey: .name)
+        executablePath = try container.decodeIfPresent(String.self, forKey: .executablePath)
+        userID = try container.decode(UInt32.self, forKey: .userID)
+        state = try container.decode(String.self, forKey: .state)
+        cpuPercent = try container.decode(Double.self, forKey: .cpuPercent)
+        residentMemory = try container.decode(UInt64.self, forKey: .residentMemory)
+        virtualMemory = try container.decode(UInt64.self, forKey: .virtualMemory)
+        threads = try container.decode(Int32.self, forKey: .threads)
+        bytesRead = try container.decode(UInt64.self, forKey: .bytesRead)
+        bytesWritten = try container.decode(UInt64.self, forKey: .bytesWritten)
+        readBytesPerSecond = try container.decodeIfPresent(Double.self, forKey: .readBytesPerSecond) ?? 0
+        writeBytesPerSecond = try container.decodeIfPresent(Double.self, forKey: .writeBytesPerSecond) ?? 0
+        startedAt = try container.decodeIfPresent(Date.self, forKey: .startedAt)
+        availability = try container.decodeIfPresent(DataAvailability.self, forKey: .availability) ?? .available
     }
 }
 
@@ -510,11 +542,42 @@ public struct SMARTReport: Identifiable, Codable, Hashable, Sendable {
 public struct NetworkConnection: Identifiable, Codable, Hashable, Sendable {
     public let id: String
     public let pid: Int32
+    public let processName: String?
     public let protocolName: String
     public let localAddress: String
+    public let localPort: Int?
     public let remoteAddress: String
+    public let remotePort: Int?
     public let state: String
     public let availability: DataAvailability
+
+    public init(
+        id: String,
+        pid: Int32,
+        processName: String? = nil,
+        protocolName: String,
+        localAddress: String,
+        localPort: Int? = nil,
+        remoteAddress: String,
+        remotePort: Int? = nil,
+        state: String,
+        availability: DataAvailability = .available
+    ) {
+        self.id = id
+        self.pid = pid
+        self.processName = processName
+        self.protocolName = protocolName
+        self.localAddress = localAddress
+        self.localPort = localPort
+        self.remoteAddress = remoteAddress
+        self.remotePort = remotePort
+        self.state = state
+        self.availability = availability
+    }
+
+    public var isListening: Bool {
+        state.caseInsensitiveCompare("LISTEN") == .orderedSame
+    }
 }
 
 public struct GPUDevice: Identifiable, Codable, Hashable, Sendable {

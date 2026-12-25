@@ -10,7 +10,8 @@ let package = Package(
         .library(name: "MacScopeMCPBridge", targets: ["MacScopeMCPBridge"]),
         .executable(name: "MacScope", targets: ["MacScope"]),
         .executable(name: "MacScopeHelper", targets: ["MacScopeHelper"]),
-        .executable(name: "MacScopeMCPServer", targets: ["MacScopeMCPServer"])
+        .executable(name: "MacScopeMCPServer", targets: ["MacScopeMCPServer"]),
+        .executable(name: "MacScopeWidgets", targets: ["MacScopeWidgets"])
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1")
@@ -32,6 +33,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("SwiftUI"),
                 .linkedFramework("AppKit"),
+                .linkedFramework("AppIntents"),
                 .linkedFramework("Accelerate"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("AVFoundation"),
@@ -44,7 +46,8 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("ServiceManagement"),
                 .linkedFramework("UserNotifications"),
-                .linkedFramework("Vision")
+                .linkedFramework("Vision"),
+                .linkedFramework("WidgetKit")
             ]
         ),
         .executableTarget(
@@ -65,6 +68,15 @@ let package = Package(
                 .product(name: "MCP", package: "swift-sdk")
             ],
             linkerSettings: [.linkedFramework("AppKit")]
+        ),
+        .executableTarget(
+            name: "MacScopeWidgets",
+            dependencies: ["MacScopeCore"],
+            linkerSettings: [
+                .linkedFramework("SwiftUI"),
+                .linkedFramework("WidgetKit"),
+                .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain"])
+            ]
         ),
         .target(name: "MacScopeAudioSupport"),
         .testTarget(name: "MacScopeCoreTests", dependencies: ["MacScopeCore"]),

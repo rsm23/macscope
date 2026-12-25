@@ -49,6 +49,10 @@ export interface MetricFrame {
   deepTelemetryAvailability: string;
   measuredMetricCount: number;
   degradedMetricCount: number;
+  keepAwakeActive?: boolean;
+  keepAwakeEndsAt?: string;
+  focusTimerActive?: boolean;
+  focusTimerLabel?: string;
 }
 
 export interface Presence {
@@ -111,7 +115,21 @@ export interface ArtifactDownload {
   error?: string;
 }
 
-export type SnapshotSection = "summary" | "cpu" | "memory" | "battery" | "network" | "storage" | "processes" | "startup" | "hardware" | "thermals" | "accelerators" | "metrics";
+export type HistoryRange = "1h" | "6h" | "24h" | "7d";
+
+export interface HistoryPoint {
+  timestamp: string;
+  avg: number;
+  min: number;
+  max: number;
+}
+
+export interface HistoryPayload {
+  range: HistoryRange;
+  series: Record<string, HistoryPoint[]>;
+}
+
+export type SnapshotSection = "summary" | "cpu" | "memory" | "battery" | "network" | "storage" | "processes" | "startup" | "hardware" | "thermals" | "accelerators" | "metrics" | "history";
 
 export interface ProcessSnapshot {
   pid: number;

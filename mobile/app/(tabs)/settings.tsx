@@ -83,7 +83,7 @@ export default function SettingsScreen() {
         </Pressable>
       </Link>
 
-      <SectionLabel detail={process.env.EXPO_OS === "android" ? "Alerts are delivered while this app is connected to your Mac." : undefined}>Notifications</SectionLabel>
+      <SectionLabel detail={process.env.EXPO_OS === "android" ? "Delivered via Firebase Cloud Messaging when configured, or locally while connected." : "Delivered through Apple Push Notification service and while connected."}>Notifications</SectionLabel>
       <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         <ToggleRow title="Usage alerts" detail="Configured CPU, memory, and power thresholds." value={remote.notifications.alerts} onValue={(value) => setNotification("alerts", value)} divider />
         <ToggleRow title="Mac presence" detail="Online and offline connection changes." value={remote.notifications.presence} onValue={(value) => setNotification("presence", value)} divider />

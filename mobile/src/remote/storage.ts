@@ -4,6 +4,14 @@ import type { NotificationPreferences, StoredEnvironment } from "./types";
 const ENVIRONMENTS_KEY = "macscope.remote.environments.v1";
 const ACTIVE_KEY = "macscope.remote.active-environment.v1";
 const notificationKey = (environmentID: string) => `macscope.remote.notifications.v1.${environmentID}`;
+const pinnedActionsKey = (environmentID: string) => `macscope.remote.pinned-actions.v1.${environmentID}`;
+
+export const DEFAULT_PINNED_ACTIONS = [
+  "power.keep-awake-start",
+  "power.keep-awake-stop",
+  "sound.toggle-system-mute",
+  "windows.arrange",
+];
 
 // Serialize read-modify-write cycles, including refreshes finishing during a switch.
 let writing = Promise.resolve();
@@ -60,6 +68,7 @@ export const remoteStorage = {
         else await SecureStore.deleteItemAsync(ACTIVE_KEY);
       }
       await SecureStore.deleteItemAsync(notificationKey(environmentID));
+      await SecureStore.deleteItemAsync(pinnedActionsKey(environmentID));
     });
   },
 
@@ -76,6 +85,20 @@ export const remoteStorage = {
   },
   setNotificationPreferences: (environmentID: string, value: NotificationPreferences) =>
     SecureStore.setItemAsync(notificationKey(environmentID), JSON.stringify(value), {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    }),
+  async pinnedActions(environmentID: string): Promise<string[]> {
+    const raw = await SecureStore.getItemAsync(pinnedActionsKey(environmentID));
+    if (!raw) return DEFAULT_PINNED_ACTIONS;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : DEFAULT_PINNED_ACTIONS;
+    } catch {
+      return DEFAULT_PINNED_ACTIONS;
+    }
+  },
+  setPinnedActions: (environmentID: string, actionIDs: string[]) =>
+    SecureStore.setItemAsync(pinnedActionsKey(environmentID), JSON.stringify(actionIDs.slice(0, 6)), {
       keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
     }),
 };

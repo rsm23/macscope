@@ -80,3 +80,51 @@ export class ProtocolError extends Error {
     this.name = "ProtocolError";
   }
 }
+
+export interface ExpoPushMessage {
+  to: string;
+  title: string;
+  body: string;
+  sound: "default";
+  priority: "high";
+  channelId?: string;
+  ttl: number;
+  data: Record<string, string | undefined>;
+}
+
+export function buildExpoPushMessages(
+  targets: Array<{ device_id: string; push_token: string; platform?: string }>,
+  envelope: WireEnvelope,
+  category: "alerts" | "presence" | "commands",
+): ExpoPushMessage[] {
+  const payload = envelope.payload as Record<string, unknown>;
+  const title = category === "alerts"
+    ? String(payload.title ?? "MacScope alert")
+    : category === "presence"
+      ? "MacScope connection"
+      : "Remote command";
+  const message = category === "alerts"
+    ? String(payload.message ?? "A configured MacScope threshold was reached.")
+    : category === "presence"
+      ? payload.online === true ? "The Mac came online." : "The Mac went offline."
+      : payload.accepted === true ? "The remote command completed." : "The remote command failed.";
+  const data: Record<string, string | undefined> = {
+    environmentID: envelope.environmentID,
+    kind: envelope.kind,
+    envelopeID: envelope.id,
+    commandID: typeof payload.commandID === "string" ? payload.commandID : undefined,
+    actionID: typeof payload.actionID === "string" ? payload.actionID : undefined,
+    accepted: typeof payload.accepted === "boolean" ? String(payload.accepted) : undefined,
+    errorCode: typeof payload.errorCode === "string" ? payload.errorCode.slice(0, 120) : undefined,
+  };
+  return targets.map(({ push_token, platform }) => ({
+    to: push_token,
+    title: title.slice(0, 100),
+    body: message.slice(0, 300),
+    sound: "default",
+    priority: "high",
+    ...(platform === "android" ? { channelId: "macscope-alerts" } : {}),
+    ttl: 300,
+    data,
+  }));
+}

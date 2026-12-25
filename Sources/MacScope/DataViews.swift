@@ -15,7 +15,23 @@ private enum DataVisualLayout {
 }
 
 struct NetworkView: View {
+    enum NetworkTab: String, CaseIterable, Identifiable {
+        case interfaces = "Interfaces"
+        case connections = "Ports & Connections"
+
+        var id: String { rawValue }
+    }
+
+    enum ProtocolFilter: String, CaseIterable, Identifiable {
+        case all = "All"
+        case tcp = "TCP"
+        case udp = "UDP"
+
+        var id: String { rawValue }
+    }
+
     let model: AppModel
+    @State private var selectedTab: NetworkTab = .interfaces
     @State private var benchmarkResult: NetworkBenchmarkResult?
     @State private var benchmarkError: String?
     @State private var isBenchmarking = false
@@ -25,9 +41,41 @@ struct NetworkView: View {
     @State private var benchmarkResultsHidden = false
     @State private var networkFilter = ""
     @State private var sortOrder = [KeyPathComparator(\NetworkInterfaceSnapshot.name)]
+    @State private var connectionFilter = ""
+    @State private var listeningOnly = true
+    @State private var protocolFilter: ProtocolFilter = .all
+    @State private var connectionSortOrder = [KeyPathComparator(\NetworkConnection.sortableLocalPort)]
+    @State private var connectionActionError: String?
 
     private var showsBenchmarkResults: Bool {
         isBenchmarking || (benchmarkResult != nil && !benchmarkResultsHidden)
+    }
+
+    private var listeningCount: Int {
+        model.snapshot.connections.count { $0.isListening }
+    }
+
+    private var establishedCount: Int {
+        model.snapshot.connections.count { $0.state == "ESTABLISHED" }
+    }
+
+    private var filteredConnections: [NetworkConnection] {
+        let filtered = model.snapshot.connections.filter { conn in
+            if listeningOnly && !conn.isListening { return false }
+            switch protocolFilter {
+            case .all: break
+            case .tcp: if !conn.protocolName.hasPrefix("TCP") { return false }
+            case .udp: if !conn.protocolName.hasPrefix("UDP") { return false }
+            }
+            guard !connectionFilter.isEmpty else { return true }
+            return (conn.processName?.localizedCaseInsensitiveContains(connectionFilter) ?? false)
+                || String(conn.pid).contains(connectionFilter)
+                || conn.localAddress.localizedCaseInsensitiveContains(connectionFilter)
+                || conn.remoteAddress.localizedCaseInsensitiveContains(connectionFilter)
+                || conn.protocolName.localizedCaseInsensitiveContains(connectionFilter)
+                || conn.state.localizedCaseInsensitiveContains(connectionFilter)
+        }
+        return filtered.sorted(using: connectionSortOrder)
     }
 
     private var filteredNetworks: [NetworkInterfaceSnapshot] {
@@ -48,70 +96,168 @@ struct NetworkView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .bottom) {
-                SectionHeader(title: "Network", subtitle: "Interface counters, rates, addresses, packets, errors, and an on-demand speed test")
+                SectionHeader(title: "Network", subtitle: "Interface counters, listening ports, open sockets, and an on-demand speed test")
+                Picker("View", selection: $selectedTab) {
+                    Text("Interfaces").tag(NetworkTab.interfaces)
+                    Text("Ports & Connections (\(listeningCount))").tag(NetworkTab.connections)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 290)
                 Button(isBenchmarking ? "Testing…" : "Run Speed Test", systemImage: "speedometer") { showBenchmarkConfirmation = true }
                     .disabled(isBenchmarking)
                     .macScopeGlassButton(prominent: true)
             }.padding(.horizontal, 24).padding(.top, 24)
-            NetworkVisualSection(history: model.history, interfaces: model.snapshot.networks)
-                .padding(.horizontal, 24)
-            if showsBenchmarkResults {
-                VStack(alignment: .leading, spacing: 12) {
-                    if benchmarkResult != nil && !isBenchmarking {
-                        HStack {
-                            Text("Latest network benchmark").font(.headline)
-                            Spacer()
-                            Button("Hide Results", systemImage: "eye.slash") {
-                                withAnimation(.smooth(duration: 0.25)) { benchmarkResultsHidden = true }
+            if selectedTab == .interfaces {
+                NetworkVisualSection(history: model.history, interfaces: model.snapshot.networks)
+                    .padding(.horizontal, 24)
+                if showsBenchmarkResults {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if benchmarkResult != nil && !isBenchmarking {
+                            HStack {
+                                Text("Latest network benchmark").font(.headline)
+                                Spacer()
+                                Button("Hide Results", systemImage: "eye.slash") {
+                                    withAnimation(.smooth(duration: 0.25)) { benchmarkResultsHidden = true }
+                                }
+                                .macScopeGlassButton()
+                                .help("Hide the completed speed gauge and benchmark details")
                             }
-                            .macScopeGlassButton()
-                            .help("Hide the completed speed gauge and benchmark details")
+                        }
+                        BenchmarkGaugeCard(
+                            title: networkMeasurementComplete ? "Download measured" : benchmarkProgress.bytesCompleted == 0 ? "Preparing download" : "Live download speed",
+                            phase: networkMeasurementComplete ? "Speed test complete" : benchmarkProgress.bytesCompleted == 0 ? "Measuring HTTPS latency" : "Cloudflare Speed Test",
+                            speed: benchmarkProgress.bytesPerSecond * 8 / 1_000_000,
+                            unit: "Mbps",
+                            fractionCompleted: benchmarkProgress.fractionCompleted,
+                            baselineMaximum: 1_000,
+                            icon: "arrow.down.circle.fill",
+                            tint: MacScopeTheme.cyan,
+                            isActive: !networkMeasurementComplete
+                        )
+                        if let result = benchmarkResult {
+                            GlassGroup {
+                                HStack(spacing: 12) {
+                                    MetricCard(title: "Download", value: "\(result.downloadMegabitsPerSecond.formatted(.number.precision(.fractionLength(1)))) Mbps", subtitle: result.provider, icon: "arrow.down.circle")
+                                    MetricCard(title: "Latency", value: "\(result.latencyMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms", subtitle: "HTTPS round trip", icon: "timer")
+                                    MetricCard(title: "Transferred", value: ByteCountFormatter.macScope(UInt64(result.bytesTransferred)), icon: "arrow.left.arrow.right")
+                                }
+                            }
                         }
                     }
-                    BenchmarkGaugeCard(
-                        title: networkMeasurementComplete ? "Download measured" : benchmarkProgress.bytesCompleted == 0 ? "Preparing download" : "Live download speed",
-                        phase: networkMeasurementComplete ? "Speed test complete" : benchmarkProgress.bytesCompleted == 0 ? "Measuring HTTPS latency" : "Cloudflare Speed Test",
-                        speed: benchmarkProgress.bytesPerSecond * 8 / 1_000_000,
-                        unit: "Mbps",
-                        fractionCompleted: benchmarkProgress.fractionCompleted,
-                        baselineMaximum: 1_000,
-                        icon: "arrow.down.circle.fill",
-                        tint: MacScopeTheme.cyan,
-                        isActive: !networkMeasurementComplete
+                    .padding(.horizontal, 24)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                }
+                TableFilterBar(text: $networkFilter, prompt: "Filter interfaces, state, or address", resultCount: filteredNetworks.count, resultLabel: "interfaces")
+                    .padding(.horizontal, 24)
+                Table(filteredNetworks, sortOrder: $sortOrder) {
+                    TableColumn("Interface", value: \.name) { item in
+                        VStack(alignment: .leading) {
+                            Text(item.name).fontWeight(.medium)
+                            Text(item.displayName).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    TableColumn("State", value: \.sortableState) { item in
+                        Label(item.isUp ? "Up" : "Down", systemImage: item.isUp ? "checkmark.circle.fill" : "minus.circle")
+                            .foregroundStyle(item.isUp ? .green : .secondary)
+                    }.width(85)
+                    TableColumn("Download", value: \.downloadRate) { item in Text(dataRate(item.downloadRate)).monospacedDigit() }.width(110)
+                    TableColumn("Upload", value: \.uploadRate) { item in Text(dataRate(item.uploadRate)).monospacedDigit() }.width(110)
+                    TableColumn("Packets", value: \.sortablePackets) { item in Text(item.sortablePackets.formatted()).monospacedDigit() }.width(90)
+                    TableColumn("Errors", value: \.sortableErrors) { item in Text(item.sortableErrors.formatted()).monospacedDigit() }.width(75)
+                    TableColumn("Addresses", value: \.sortableAddresses) { item in Text(item.sortableAddresses).font(.caption.monospaced()).lineLimit(2) }
+                }
+                .tableStyle(.inset(alternatesRowBackgrounds: true))
+            } else {
+                GlassGroup {
+                    HStack(spacing: 12) {
+                        MetricCard(title: "Listening ports", value: listeningCount.formatted(), subtitle: "Accessible local services", icon: "dot.radiowaves.left.and.right", tint: .green)
+                        MetricCard(title: "Established", value: establishedCount.formatted(), subtitle: "Active TCP peers", icon: "arrow.left.arrow.right.circle", tint: MacScopeTheme.cyan)
+                        MetricCard(title: "Total sockets", value: model.snapshot.connections.count.formatted(), subtitle: "TCP & UDP across accessible PIDs", icon: "network")
+                    }
+                }
+                .padding(.horizontal, 24)
+
+                HStack(spacing: 10) {
+                    TableFilterBar(
+                        text: $connectionFilter,
+                        prompt: "Filter by port (e.g. 3000), process, PID, address, or state",
+                        resultCount: filteredConnections.count,
+                        resultLabel: filteredConnections.count == 1 ? "socket" : "sockets"
                     )
-                    if let result = benchmarkResult {
-                        GlassGroup {
-                            HStack(spacing: 12) {
-                                MetricCard(title: "Download", value: "\(result.downloadMegabitsPerSecond.formatted(.number.precision(.fractionLength(1)))) Mbps", subtitle: result.provider, icon: "arrow.down.circle")
-                                MetricCard(title: "Latency", value: "\(result.latencyMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms", subtitle: "HTTPS round trip", icon: "timer")
-                                MetricCard(title: "Transferred", value: ByteCountFormatter.macScope(UInt64(result.bytesTransferred)), icon: "arrow.left.arrow.right")
+                    Toggle("Listening only", isOn: $listeningOnly)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .fixedSize()
+                    Picker("Protocol", selection: $protocolFilter) {
+                        ForEach(ProtocolFilter.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 150)
+                }
+                .padding(.horizontal, 24)
+
+                Table(filteredConnections, sortOrder: $connectionSortOrder) {
+                    TableColumn("Port", value: \.sortableLocalPort) { item in
+                        if let port = item.localPort {
+                            Text(":\(port)")
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(item.isListening ? .green : .primary)
+                        } else {
+                            Text("—").foregroundStyle(.secondary)
+                        }
+                    }.width(72)
+                    TableColumn("Process", value: \.sortableProcessName) { item in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(item.processName ?? "PID \(item.pid)").fontWeight(.medium)
+                            Text("PID \(item.pid)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                    }
+                    TableColumn("Protocol", value: \.protocolName) { item in
+                        Text(item.protocolName)
+                            .font(.caption.weight(.semibold).monospaced())
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }.width(74)
+                    TableColumn("Local address", value: \.localAddress) { item in
+                        Text(item.localAddress).font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                    TableColumn("Remote address", value: \.remoteAddress) { item in
+                        Text(item.remoteAddress).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                    TableColumn("State", value: \.state) { item in
+                        Text(item.state)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(stateColor(item.state))
+                    }.width(105)
+                }
+                .tableStyle(.inset(alternatesRowBackgrounds: true))
+                .contextMenu(forSelectionType: NetworkConnection.ID.self) { ids in
+                    if let id = ids.first, let conn = filteredConnections.first(where: { $0.id == id }) {
+                        Button("Copy Local Address") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(conn.localAddress, forType: .string)
+                        }
+                        if let port = conn.localPort {
+                            Button("Copy Port (\(port))") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(String(port), forType: .string)
                             }
+                        }
+                        Button("Reveal in Processes") {
+                            model.revealProcess(pid: conn.pid, name: conn.processName)
+                        }
+                        Divider()
+                        Button("Terminate Process", role: .destructive) {
+                            terminateOwner(of: conn)
                         }
                     }
                 }
-                .padding(.horizontal, 24)
-                .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
-            TableFilterBar(text: $networkFilter, prompt: "Filter interfaces, state, or address", resultCount: filteredNetworks.count, resultLabel: "interfaces")
-                .padding(.horizontal, 24)
-            Table(filteredNetworks, sortOrder: $sortOrder) {
-                TableColumn("Interface", value: \.name) { item in
-                    VStack(alignment: .leading) {
-                        Text(item.name).fontWeight(.medium)
-                        Text(item.displayName).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                TableColumn("State", value: \.sortableState) { item in
-                    Label(item.isUp ? "Up" : "Down", systemImage: item.isUp ? "checkmark.circle.fill" : "minus.circle")
-                        .foregroundStyle(item.isUp ? .green : .secondary)
-                }.width(85)
-                TableColumn("Download", value: \.downloadRate) { item in Text(dataRate(item.downloadRate)).monospacedDigit() }.width(110)
-                TableColumn("Upload", value: \.uploadRate) { item in Text(dataRate(item.uploadRate)).monospacedDigit() }.width(110)
-                TableColumn("Packets", value: \.sortablePackets) { item in Text(item.sortablePackets.formatted()).monospacedDigit() }.width(90)
-                TableColumn("Errors", value: \.sortableErrors) { item in Text(item.sortableErrors.formatted()).monospacedDigit() }.width(75)
-                TableColumn("Addresses", value: \.sortableAddresses) { item in Text(item.sortableAddresses).font(.caption.monospaced()).lineLimit(2) }
-            }
-            .tableStyle(.inset(alternatesRowBackgrounds: true))
         }
         .navigationTitle("Network")
         .confirmationDialog("Run network speed test?", isPresented: $showBenchmarkConfirmation) {
@@ -123,6 +269,35 @@ struct NetworkView: View {
         .alert("Network benchmark failed", isPresented: Binding(get: { benchmarkError != nil }, set: { if !$0 { benchmarkError = nil } })) {
             Button("OK") { benchmarkError = nil }
         } message: { Text(benchmarkError ?? "") }
+        .alert("Process action failed", isPresented: Binding(get: { connectionActionError != nil }, set: { if !$0 { connectionActionError = nil } })) {
+            Button("OK") { connectionActionError = nil }
+        } message: { Text(connectionActionError ?? "") }
+    }
+
+    private func stateColor(_ state: String) -> Color {
+        switch state {
+        case "LISTEN": .green
+        case "ESTABLISHED": MacScopeTheme.cyan
+        case "CLOSE_WAIT", "TIME_WAIT", "FIN_WAIT_1", "FIN_WAIT_2": .orange
+        default: .secondary
+        }
+    }
+
+    private func terminateOwner(of connection: NetworkConnection) {
+        guard let process = model.snapshot.processes.first(where: { $0.pid == connection.pid }),
+              let startedAt = process.startedAt else {
+            connectionActionError = "Unable to validate process start time for PID \(connection.pid)."
+            return
+        }
+        Task {
+            do {
+                _ = try await ProcessController.execute(
+                    ProcessActionRequest(kind: .terminate, pid: process.pid, expectedStartTime: startedAt)
+                )
+            } catch {
+                connectionActionError = error.localizedDescription
+            }
+        }
     }
 
     private func runNetworkBenchmark() {
@@ -162,6 +337,11 @@ private extension NetworkInterfaceSnapshot {
     var sortableAddresses: String { addresses.joined(separator: ", ") }
 }
 
+private extension NetworkConnection {
+    var sortableLocalPort: Int { localPort ?? Int.max }
+    var sortableProcessName: String { processName ?? "PID \(pid)" }
+}
+
 struct StorageView: View {
     let model: AppModel
     @State private var benchmarkTarget: DiskSnapshot?
@@ -188,6 +368,7 @@ struct StorageView: View {
                     disks: model.snapshot.disks,
                     history: model.history
                 )
+                DiskSpaceExplorerView(analyzer: model.diskSpaceAnalyzer)
                 Text("Mounted volumes")
                     .font(.title3.weight(.semibold))
                 ForEach(model.snapshot.disks) { disk in
@@ -437,6 +618,7 @@ struct ProcessesView: View {
     @State private var presentation = ProcessPresentation.empty
     @State private var presentationGeneration = 0
     @State private var presentationTask: Task<Void, Never>?
+    @State private var inspectedPID: Int32?
 
     var body: some View {
         let processes = presentation.rows
@@ -454,6 +636,13 @@ struct ProcessesView: View {
 
             HStack(spacing: 10) {
                 TableFilterBar(text: $model.processSearch, prompt: "Filter process, PID, user, state, or path", resultCount: processCount, resultLabel: processCount == 1 ? "process" : "processes")
+                if let firstSelected = selection.first {
+                    Button("Inspect", systemImage: "info.circle") {
+                        inspectedPID = firstSelected
+                    }
+                    .macScopeGlassButton(prominent: true)
+                    .help("Inspect open ports, open files, signing info, and live sparklines for this process")
+                }
                 if !selection.isEmpty {
                     Button {
                         selection.removeAll()
@@ -489,6 +678,9 @@ struct ProcessesView: View {
                     }
                     refreshPresentation()
                 },
+                onInspect: { process in
+                    inspectedPID = process.pid
+                },
                 onAction: { kind, process in
                     perform(kind, process: process)
                 }
@@ -496,6 +688,15 @@ struct ProcessesView: View {
             .frame(maxWidth: .infinity, minHeight: 180, maxHeight: .infinity)
         }
         .navigationTitle("Processes")
+        .sheet(isPresented: Binding(get: { inspectedPID != nil }, set: { if !$0 { inspectedPID = nil } })) {
+            ProcessInspectorSheet(
+                model: model,
+                inspectedPID: $inspectedPID,
+                onAction: { kind, process in
+                    perform(kind, process: process)
+                }
+            )
+        }
         .alert("Process action failed", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
             Button("OK") { actionError = nil }
         } message: { Text(actionError ?? "Unknown error") }
@@ -699,6 +900,7 @@ struct StartupView: View {
     @State private var presentationRevision = 0
     @State private var presentationGeneration = 0
     @State private var presentationTask: Task<Void, Never>?
+    @State private var inspectedPID: Int32?
     @State private var pendingAction: StartupActionSheetState?
     @State private var actionMessage: String?
 

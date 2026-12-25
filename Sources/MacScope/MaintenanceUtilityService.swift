@@ -1096,6 +1096,8 @@ final class MaintenanceUtilityService {
     private(set) var largeDownloads: [LargeDownloadItem] = []
     private(set) var messagingDownloads: [MessagingDownloadItem] = []
     private(set) var cleanupCandidates: [CleanupCandidate] = []
+    private(set) var developerCaches: [CleanupCandidate] = []
+    private(set) var isScanningDeveloperCaches = false
     private(set) var outdatedPackages: [HomebrewOutdatedItem] = []
     private(set) var homebrewSearchResults: [HomebrewSearchItem] = []
     private(set) var isScanningApplications = false
@@ -1388,6 +1390,20 @@ final class MaintenanceUtilityService {
         }
     }
 
+    func scanDeveloperCaches() {
+        guard !isScanningDeveloperCaches else { return }
+        isScanningDeveloperCaches = true
+        Task {
+            developerCaches = await Task.detached(priority: .utility) {
+                Self.developerCacheInventory()
+            }.value
+            isScanningDeveloperCaches = false
+            statusMessage = developerCaches.isEmpty
+                ? "No developer build or package caches were found."
+                : "Found \(developerCaches.count) developer cache targets for review."
+        }
+    }
+
     func setCleanupSchedule(hours: Double?) {
         cleanupScheduleHours = hours
         if let hours { UserDefaults.standard.set(hours, forKey: cleanupScheduleKey) }
@@ -1609,6 +1625,7 @@ final class MaintenanceUtilityService {
                     self?.applications.removeAll { removed.contains($0.url) }
                     self?.largeDownloads.removeAll { removed.contains($0.url) }
                     self?.cleanupCandidates.removeAll { removed.contains($0.url) }
+                    self?.developerCaches.removeAll { removed.contains($0.url) }
                     self?.messagingDownloads.removeAll { removed.contains($0.url) }
                     self?.statusMessage = "Moved \(urls.count) item\(urls.count == 1 ? "" : "s") to Trash."
                 }
@@ -1877,6 +1894,33 @@ final class MaintenanceUtilityService {
             }
         }
         return candidates.sorted { $0.size > $1.size }.prefix(100).map { $0 }
+    }
+
+    nonisolated private static func developerCacheInventory() -> [CleanupCandidate] {
+        let manager = FileManager.default
+        let home = manager.homeDirectoryForCurrentUser
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        let targets: [(URL, String)] = [
+            (library.appendingPathComponent("Developer/Xcode/DerivedData", isDirectory: true), "Xcode DerivedData"),
+            (library.appendingPathComponent("Developer/Xcode/iOS DeviceSupport", isDirectory: true), "Xcode DeviceSupport"),
+            (library.appendingPathComponent("Developer/CoreSimulator/Caches", isDirectory: true), "Simulator Cache"),
+            (library.appendingPathComponent("Caches/org.swift.swiftpm", isDirectory: true), "SwiftPM Cache"),
+            (library.appendingPathComponent("Caches/Homebrew", isDirectory: true), "Homebrew Cache"),
+            (library.appendingPathComponent("pnpm/store", isDirectory: true), "pnpm Store"),
+            (home.appendingPathComponent(".npm/_cacache", isDirectory: true), "npm Cache"),
+            (library.appendingPathComponent("Caches/Yarn", isDirectory: true), "Yarn Cache"),
+            (home.appendingPathComponent(".cargo/registry/cache", isDirectory: true), "Cargo Cache"),
+            (home.appendingPathComponent(".gradle/caches", isDirectory: true), "Gradle Cache")
+        ]
+        var results: [CleanupCandidate] = []
+        for (url, category) in targets {
+            guard manager.fileExists(atPath: url.path) else { continue }
+            let size = recursiveSize(url, manager: manager)
+            guard size > 0 else { continue }
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            results.append(CleanupCandidate(url: url, category: category, size: size, modifiedAt: modified))
+        }
+        return results.sorted { $0.size > $1.size }
     }
 
     nonisolated private static func recursiveSize(_ root: URL, manager: FileManager) -> Int64 {

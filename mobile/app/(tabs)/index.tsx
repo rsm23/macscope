@@ -1,10 +1,28 @@
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, Text, View, useWindowDimensions, type DimensionValue } from "react-native";
 import { useRemote } from "@/remote/remote-provider";
+import type { HistoryPayload, HistoryRange, UtilityAction } from "@/remote/types";
 import { ActionButton, Card, EmptyState, InlineNotice, MetricBar, SectionLabel, StatusPill } from "@/ui/primitives";
 import { palette, useTheme } from "@/ui/theme";
+
+type TrendRange = "1m" | HistoryRange;
+type TrendMetricKey = "cpu.total" | "memory.percent" | "power.system" | "thermal.hottest";
+
+const TREND_RANGES: { id: TrendRange; label: string }[] = [
+  { id: "1m", label: "Live 1m" },
+  { id: "1h", label: "1h" },
+  { id: "6h", label: "6h" },
+  { id: "24h", label: "24h" },
+];
+
+const TREND_METRICS: { id: TrendMetricKey; label: string; color: string; max: number; unit: string }[] = [
+  { id: "cpu.total", label: "CPU", color: palette.cyan, max: 100, unit: "%" },
+  { id: "memory.percent", label: "Mem", color: palette.blue, max: 100, unit: "%" },
+  { id: "power.system", label: "Power", color: palette.amber, max: 80, unit: "W" },
+  { id: "thermal.hottest", label: "Temp", color: palette.red, max: 110, unit: "°C" },
+];
 
 export default function OverviewScreen() {
   const remote = useRemote();
@@ -16,6 +34,27 @@ export default function OverviewScreen() {
   const metric = remote.metric;
   const latestResult = remote.commandResults[0];
   const undo = undoDetails(latestResult?.result);
+  const [editingPins, setEditingPins] = useState(false);
+  const [trendRange, setTrendRange] = useState<TrendRange>("1m");
+  const [trendMetric, setTrendMetric] = useState<TrendMetricKey>("cpu.total");
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const canWrite = remote.activeEnvironment?.role === "operator" || remote.activeEnvironment?.role === "owner";
+  const { refreshLiveData, macOnline } = remote;
+
+  const selectTrendRange = (nextRange: TrendRange) => {
+    setTrendRange(nextRange);
+    if (nextRange === "1m" || !macOnline) return;
+    setLoadingHistory(true);
+    void refreshLiveData(["history"], { historyRange: nextRange })
+      .catch(() => {})
+      .finally(() => setLoadingHistory(false));
+  };
+
+  useEffect(() => {
+    if (trendRange === "1m" || !macOnline) return;
+    void refreshLiveData(["history"], { historyRange: trendRange }).catch(() => {});
+  }, [trendRange, macOnline, remote.activeEnvironment?.environmentID, refreshLiveData]);
 
   const prepareUndo = async () => {
     if (!undo) return;
@@ -24,6 +63,28 @@ export default function OverviewScreen() {
       undo_confirmation: undo.confirmation,
     });
     router.push({ pathname: "/confirm", params: { id: command.commandID } });
+  };
+
+  const triggerQuickAction = async (action: UtilityAction) => {
+    const hasRequiredFields = Object.values(action.arguments).some((description) => !description.toLowerCase().includes("optional"));
+    if (hasRequiredFields) {
+      router.push({ pathname: "/utility/[id]", params: { id: action.id } });
+      return;
+    }
+    try {
+      const command = await remote.prepareCommand(`utility.${action.id}`, {});
+      router.push({ pathname: "/confirm", params: { id: command.commandID } });
+    } catch (reason) {
+      Alert.alert("Action unavailable", reason instanceof Error ? reason.message : "Could not prepare command.");
+    }
+  };
+
+  const togglePin = (actionID: string) => {
+    const exists = remote.pinnedActions.includes(actionID);
+    const next = exists
+      ? remote.pinnedActions.filter((id) => id !== actionID)
+      : [...remote.pinnedActions, actionID].slice(0, 6);
+    void remote.setPinnedActions(next);
   };
 
   if (!remote.activeEnvironment) {
@@ -41,6 +102,35 @@ export default function OverviewScreen() {
       </ScrollView>
     );
   }
+
+  const allowedUtilities = remote.utilities.filter((item) => item.allowed);
+  const pinnedUtilityObjects = remote.pinnedActions
+    .map((id) => allowedUtilities.find((item) => item.id === id))
+    .filter((item): item is UtilityAction => Boolean(item));
+
+  const activeTrendSpec = TREND_METRICS.find((item) => item.id === trendMetric) ?? TREND_METRICS[0]!;
+  const historyDoc = remote.liveData.history as HistoryPayload | undefined;
+  const trendBars: { key: string; value: number }[] =
+    trendRange === "1m"
+      ? remote.metricHistory.map((frame, index) => ({
+          key: `${frame.timestamp}-${index}`,
+          value:
+            trendMetric === "cpu.total"
+              ? frame.cpuPercent
+              : trendMetric === "memory.percent"
+                ? frame.memoryPercent
+                : trendMetric === "power.system"
+                  ? frame.systemPowerWatts ?? 0
+                  : frame.hottestSensorCelsius ?? 0,
+        }))
+      : (historyDoc?.series?.[trendMetric] ?? []).map((point, index) => ({
+          key: `${point.timestamp}-${index}`,
+          value: point.avg,
+        }));
+
+  const maxObserved = Math.max(activeTrendSpec.max, ...trendBars.map((item) => item.value), 1);
+  const peakValue = trendBars.length ? Math.max(...trendBars.map((item) => item.value)) : undefined;
+  const avgValue = trendBars.length ? trendBars.reduce((acc, item) => acc + item.value, 0) / trendBars.length : undefined;
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={{ padding: 18, paddingTop: insets.top + 20, gap: 22, paddingBottom: 48 }}>
@@ -83,6 +173,101 @@ export default function OverviewScreen() {
         </View>
       ) : null}
 
+      {metric && (metric.keepAwakeActive || metric.focusTimerActive) ? (
+        <Card style={{ borderColor: palette.cyan, borderWidth: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={{ color: palette.cyan, fontSize: 11, fontWeight: "900", letterSpacing: 1 }}>ACTIVE ON MAC</Text>
+              {metric.focusTimerActive ? (
+                <Text selectable style={{ color: theme.text, fontSize: 16, fontWeight: "800" }}>
+                  ⏱ {metric.focusTimerLabel ?? "Focus timer running"}
+                </Text>
+              ) : null}
+              {metric.keepAwakeActive ? (
+                <Text selectable style={{ color: theme.secondary, fontSize: 13 }}>
+                  ☕ Keep Awake active{metric.keepAwakeEndsAt ? ` until ${new Date(metric.keepAwakeEndsAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
+                </Text>
+              ) : null}
+            </View>
+            {canWrite && metric.keepAwakeActive ? (
+              <Pressable
+                onPress={() => {
+                  const stopAction = allowedUtilities.find((item) => item.id === "power.keep-awake-stop");
+                  if (stopAction) void triggerQuickAction(stopAction);
+                }}
+                style={{ backgroundColor: theme.subtle, borderColor: theme.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}
+              >
+                <Text style={{ color: theme.text, fontSize: 12, fontWeight: "800" }}>Stop Awake</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </Card>
+      ) : null}
+
+      {canWrite && allowedUtilities.length > 0 ? (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <SectionLabel>Quick actions</SectionLabel>
+            <Pressable onPress={() => setEditingPins((value) => !value)}>
+              <Text style={{ color: palette.cyan, fontWeight: "800", fontSize: 13 }}>{editingPins ? "Done" : "Customize"}</Text>
+            </Pressable>
+          </View>
+          {editingPins ? (
+            <Card style={{ gap: 8 }}>
+              <Text style={{ color: theme.secondary, fontSize: 12 }}>Pin up to 6 actions to Overview.</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {allowedUtilities.slice(0, 18).map((action) => {
+                  const pinned = remote.pinnedActions.includes(action.id);
+                  return (
+                    <Pressable
+                      key={action.id}
+                      onPress={() => togglePin(action.id)}
+                      style={{
+                        backgroundColor: pinned ? palette.cyan : theme.subtle,
+                        borderColor: pinned ? palette.cyan : theme.border,
+                        borderWidth: 1,
+                        borderRadius: 12,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                      }}
+                    >
+                      <Text style={{ color: pinned ? palette.ink : theme.text, fontSize: 12, fontWeight: "800" }}>
+                        {pinned ? "✓ " : "＋ "}
+                        {action.title}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Card>
+          ) : (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {(pinnedUtilityObjects.length > 0 ? pinnedUtilityObjects : allowedUtilities.slice(0, 4)).map((action) => (
+                <Pressable
+                  key={action.id}
+                  disabled={!remote.macOnline}
+                  onPress={() => void triggerQuickAction(action)}
+                  style={{
+                    width: `${100 / 2 - 2}%`,
+                    minWidth: 145,
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    borderWidth: 1,
+                    borderRadius: 16,
+                    padding: 14,
+                    gap: 4,
+                    opacity: remote.macOnline ? 1 : 0.5,
+                  }}
+                >
+                  <Text numberOfLines={1} style={{ color: theme.text, fontSize: 14, fontWeight: "800" }}>{action.title}</Text>
+                  <Text numberOfLines={1} style={{ color: theme.secondary, fontSize: 11 }}>{action.module}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+        </View>
+      ) : null}
+
       {!metric ? (
         <EmptyState title={remote.macOnline ? "Waiting for telemetry" : "Mac unavailable"} message={remote.macOnline ? "The first compact snapshot normally arrives within two seconds." : remote.connection === "online" ? "The phone reached the relay, but MacScope is not connected. Open MacScope on the paired Mac to resume." : "Commands are disabled while offline and are never queued."} />
       ) : (
@@ -97,14 +282,77 @@ export default function OverviewScreen() {
             <MetricCard width={`${100 / columns - 2}%`} label="Network" value={`↓ ${formatRate(metric.networkDownloadBytesPerSecond)}`} detail={`↑ ${formatRate(metric.networkUploadBytesPerSecond)}`} color={palette.cyan} />
           </View>
 
-          <SectionLabel>Last minute CPU</SectionLabel>
-          <Card>
-            <View style={{ height: 86, flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
-              {remote.metricHistory.map((frame, index) => (
-                <View key={`${frame.timestamp}-${index}`} style={{ flex: 1, minWidth: 2, height: `${Math.max(frame.cpuPercent, 2)}%`, backgroundColor: palette.cyan, borderRadius: 2, opacity: 0.35 + index / Math.max(remote.metricHistory.length, 1) * 0.65 }} />
-              ))}
+          <SectionLabel>Trends & history</SectionLabel>
+          <Card style={{ gap: 12 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {TREND_METRICS.map((spec) => {
+                  const selected = spec.id === trendMetric;
+                  return (
+                    <Pressable
+                      key={spec.id}
+                      onPress={() => setTrendMetric(spec.id)}
+                      style={{
+                        backgroundColor: selected ? spec.color : theme.subtle,
+                        borderRadius: 10,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={{ color: selected ? palette.ink : theme.text, fontSize: 12, fontWeight: "800" }}>{spec.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <View style={{ flexDirection: "row", gap: 6 }}>
+                {TREND_RANGES.map((item) => {
+                  const selected = item.id === trendRange;
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => selectTrendRange(item.id)}
+                      style={{
+                        backgroundColor: selected ? theme.text : theme.subtle,
+                        borderRadius: 10,
+                        paddingHorizontal: 9,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={{ color: selected ? theme.background : theme.secondary, fontSize: 11, fontWeight: "800" }}>{item.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
-            <Text selectable style={{ color: theme.secondary, fontSize: 12 }}>{metric.measuredMetricCount} measured · {metric.degradedMetricCount} unavailable or degraded</Text>
+
+            {loadingHistory && trendBars.length === 0 ? (
+              <Text style={{ color: theme.secondary, fontSize: 12, paddingVertical: 24, textAlign: "center" }}>Loading stored rollups from Mac…</Text>
+            ) : trendBars.length === 0 ? (
+              <Text style={{ color: theme.secondary, fontSize: 12, paddingVertical: 24, textAlign: "center" }}>No stored rollups for this range yet.</Text>
+            ) : (
+              <View style={{ height: 92, flexDirection: "row", alignItems: "flex-end", gap: 2 }}>
+                {trendBars.map((bar, index) => (
+                  <View
+                    key={bar.key}
+                    style={{
+                      flex: 1,
+                      minWidth: 2,
+                      height: `${Math.max((bar.value / maxObserved) * 100, 3)}%`,
+                      backgroundColor: activeTrendSpec.color,
+                      borderRadius: 2,
+                      opacity: 0.38 + (index / Math.max(trendBars.length, 1)) * 0.62,
+                    }}
+                  />
+                ))}
+              </View>
+            )}
+
+            <Text selectable style={{ color: theme.secondary, fontSize: 12 }}>
+              {avgValue != null && peakValue != null
+                ? `Avg ${avgValue.toFixed(1)}${activeTrendSpec.unit} · Peak ${peakValue.toFixed(1)}${activeTrendSpec.unit} · `
+                : ""}
+              {metric.measuredMetricCount} measured · {metric.degradedMetricCount} unavailable or degraded
+            </Text>
           </Card>
         </>
       )}

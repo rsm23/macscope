@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ProtocolError, authorizeMobileEnvelope, normalizeEnvelopeIdentifiers, parseEnvelope, type SocketIdentity } from "../src/protocol";
+import { ProtocolError, authorizeMobileEnvelope, buildExpoPushMessages, normalizeEnvelopeIdentifiers, parseEnvelope, type SocketIdentity } from "../src/protocol";
 
 const identity = (role: "viewer" | "operator" | "owner"): SocketIdentity => ({
   environmentID: "env-1",
@@ -53,5 +53,30 @@ describe("remote protocol", () => {
     })));
     expect(envelope.id).toBe("08761798-4727-44e3-8345-836d2ea1970b");
     expect(envelope.payload).toMatchObject({ commandID: "ba9b33d0-77c8-4fe5-b41c-f9336b0cd8cd" });
+  });
+
+  it("builds platform-aware Expo Push payloads with Android FCM channel", () => {
+    const alertEnvelope = parseEnvelope(JSON.stringify({
+      schemaVersion: 1,
+      id: "alert-1",
+      kind: "alert",
+      sentAt: new Date().toISOString(),
+      environmentID: "env-1",
+      payload: { title: "High CPU", message: "CPU reached 95%." },
+    }));
+    const messages = buildExpoPushMessages(
+      [
+        { device_id: "d-ios", push_token: "ExponentPushToken[ios]", platform: "ios" },
+        { device_id: "d-android", push_token: "ExponentPushToken[android]", platform: "android" },
+      ],
+      alertEnvelope,
+      "alerts",
+    );
+    expect(messages).toHaveLength(2);
+    expect(messages[0]?.channelId).toBeUndefined();
+    expect(messages[0]?.priority).toBe("high");
+    expect(messages[1]?.channelId).toBe("macscope-alerts");
+    expect(messages[1]?.priority).toBe("high");
+    expect(messages[1]?.sound).toBe("default");
   });
 });

@@ -2272,7 +2272,11 @@ private struct MaintenanceUtilityView: View {
                 Group {
                     switch selectedPane {
                     case .applications: applicationsPanel
-                    case .cleaner: cleanerPanel
+                    case .cleaner:
+                        VStack(alignment: .leading, spacing: 14) {
+                            cleanerPanel
+                            developerCachesPanel
+                        }
                     case .downloads: downloadsPanel
                     case .homebrew: homebrewPanel
                     case .media: mediaPanel
@@ -2645,6 +2649,47 @@ private struct MaintenanceUtilityView: View {
                             .buttonStyle(.link)
                     }
                     if item.id != service.cleanupCandidates.last?.id { Divider() }
+                }
+            }
+        }
+    }
+
+    private var developerCachesPanel: some View {
+        GlassGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("Developer caches", systemImage: "hammer")
+                            .font(.headline)
+                        Text("Inspect Xcode DerivedData, Simulator caches, SwiftPM, Homebrew, npm/pnpm/Yarn, Cargo, and Gradle caches. Removal always uses Trash.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(
+                        service.isScanningDeveloperCaches ? "Scanning…" : "Scan Developer Caches",
+                        systemImage: "magnifyingglass"
+                    ) { service.scanDeveloperCaches() }
+                        .disabled(service.isScanningDeveloperCaches)
+                        .macScopeGlassButton(prominent: service.developerCaches.isEmpty)
+                }
+                if !service.developerCaches.isEmpty {
+                    let totalBytes = service.developerCaches.reduce(Int64(0)) { $0 + $1.size }
+                    Text("Total reclaimable: \(byteCount(totalBytes)) across \(service.developerCaches.count) locations.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(service.developerCaches) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.category).font(.callout.weight(.medium))
+                            Text("\(item.url.path) · \(byteCount(item.size))")
+                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer()
+                        Button("Reveal") { service.reveal(item.url) }.buttonStyle(.link)
+                        Button("Trash…", role: .destructive) { confirmation = .trash(item.url) }
+                            .buttonStyle(.link)
+                    }
+                    if item.id != service.developerCaches.last?.id { Divider() }
                 }
             }
         }

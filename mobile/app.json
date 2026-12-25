@@ -3,7 +3,7 @@
     "name": "MacScope Remote",
     "slug": "macscope-remote",
     "owner": "rsm23",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Securely monitor and control a paired Mac running MacScope.",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
@@ -34,6 +34,8 @@
     },
     "plugins": [
       "./plugins/with-ios-scene",
+      "./plugins/with-ios-live-activity",
+      "./plugins/with-android-fcm",
       "expo-router",
       "expo-secure-store",
       "expo-local-authentication",

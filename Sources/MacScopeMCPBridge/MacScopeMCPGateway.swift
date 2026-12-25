@@ -14,6 +14,7 @@ public enum MacScopeMCPSnapshotSection: String, Codable, CaseIterable, Sendable 
     case thermals
     case accelerators
     case metrics
+    case history
     case all
 }
 
@@ -612,6 +613,7 @@ public actor MacScopeMCPGateway {
         case .accelerators:
             return values(["deep"])
         case .metrics: return limitedArray("metrics")
+        case .history: return .object([:])
         case .all: return .object(root)
         }
     }

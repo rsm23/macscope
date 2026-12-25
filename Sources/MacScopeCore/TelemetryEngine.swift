@@ -26,6 +26,7 @@ struct TelemetryCadence: Sendable {
         case thermal
         case smc
         case storage
+        case connections
         case startup
         case smart
         case inventory
@@ -37,6 +38,8 @@ struct TelemetryCadence: Sendable {
         switch lane {
         case .deep, .thermal, .smc:
             .seconds(2)
+        case .connections:
+            .seconds(3)
         case .storage:
             // Physical IOBlockStorageDriver counters are lightweight and need
             // a short delta interval for genuinely live throughput and IOPS.
@@ -68,6 +71,7 @@ struct RetainedTelemetryCache: Sendable {
     private(set) var startupRevision: UInt64 = 0
     private(set) var smart: [SMARTReport] = []
     private(set) var disks: [DiskSnapshot] = []
+    private(set) var connections: [NetworkConnection] = []
     private(set) var deep = DeepTelemetrySnapshot()
 
     private var privilegedSensors: [String: Double] = [:]
@@ -96,6 +100,10 @@ struct RetainedTelemetryCache: Sendable {
         // result as transient once a valid inventory has been observed.
         guard let value, !value.isEmpty || disks.isEmpty else { return }
         disks = value
+    }
+
+    mutating func updateConnections(_ value: [NetworkConnection]?) {
+        if let value { connections = value }
     }
 
     mutating func updateDeep(_ value: DeepTelemetrySnapshot?) {
@@ -147,6 +155,7 @@ public actor TelemetryEngine {
     private let memory = MemoryCollector()
     private let battery = BatteryCollector()
     private let network = NetworkCollector()
+    private let networkConnections = NetworkConnectionCollector()
     private let storage = StorageCollector()
     private let processes = ProcessCollector()
     private let startup = StartupCollector()
@@ -170,6 +179,7 @@ public actor TelemetryEngine {
     private var thermalTask: Task<Void, Never>?
     private var smcTask: Task<Void, Never>?
     private var storageTask: Task<Void, Never>?
+    private var connectionsTask: Task<Void, Never>?
     private var startupTask: Task<Void, Never>?
     private var smartTask: Task<Void, Never>?
     private var inventoryTask: Task<Void, Never>?
@@ -246,6 +256,32 @@ public actor TelemetryEngine {
         await history.snapshots()
     }
 
+    public func queryMetricHistory(
+        metricIDs: [String],
+        range: HistoryTimeRange,
+        now: Date = .now,
+        maxPoints: Int = 360
+    ) async -> [String: [MetricHistoryPoint]] {
+        guard let database else { return [:] }
+        return (try? await database.queryMetricHistory(metricIDs: metricIDs, range: range, now: now, maxPoints: maxPoints)) ?? [:]
+    }
+
+    public func queryProcessHistory(
+        around target: Date,
+        windowSeconds: TimeInterval = 300
+    ) async -> ProcessHistorySnapshot? {
+        guard let database else { return nil }
+        return try? await database.queryProcessHistory(around: target, windowSeconds: windowSeconds)
+    }
+
+    public func queryProcessHistoryTimestamps(
+        range: HistoryTimeRange,
+        now: Date = .now
+    ) async -> [Date] {
+        guard let database else { return [] }
+        return (try? await database.queryProcessHistoryTimestamps(range: range, now: now)) ?? []
+    }
+
     private func removeContinuation(_ id: UUID) {
         continuations.removeValue(forKey: id)
     }
@@ -286,6 +322,7 @@ public actor TelemetryEngine {
             scheduleStartupSampleIfDue(at: now)
             scheduleSMARTSampleIfDue(at: now)
             scheduleStorageSampleIfDue(at: now)
+            scheduleConnectionsSampleIfDue(at: now)
             scheduleDeepSampleIfDue(at: now)
             scheduleThermalSampleIfDue(at: now)
             scheduleSMCSampleIfDue(at: now)
@@ -305,7 +342,10 @@ public actor TelemetryEngine {
                 timestamp: timestamp,
                 cpu: cpuValue,
                 memory: memoryValue,
-                network: networkValue
+                battery: batteryValue,
+                network: networkValue,
+                disks: cache.disks,
+                deep: cache.deep
             )
             return SystemSnapshot(
                 timestamp: timestamp,
@@ -322,6 +362,7 @@ public actor TelemetryEngine {
                 startupItems: cache.startup,
                 startupRevision: cache.startupRevision,
                 smartReports: cache.smart,
+                connections: cache.connections,
                 inventory: cache.inventory,
                 deep: cache.deep,
                 metrics: metrics
@@ -387,6 +428,20 @@ public actor TelemetryEngine {
         storageTask = nil
     }
 
+    private func scheduleConnectionsSampleIfDue(at now: ContinuousClock.Instant) {
+        guard connectionsTask == nil, cadence.shouldStart(.connections, at: now) else { return }
+        let collector = networkConnections
+        connectionsTask = Task { [weak self] in
+            let value = try? await collector.sample()
+            await self?.finishConnectionsSample(value)
+        }
+    }
+
+    private func finishConnectionsSample(_ value: [NetworkConnection]?) {
+        cache.updateConnections(value)
+        connectionsTask = nil
+    }
+
     private func scheduleStartupSampleIfDue(at now: ContinuousClock.Instant) {
         guard startupTask == nil, cadence.shouldStart(.startup, at: now) else { return }
         let collector = startup
@@ -429,15 +484,44 @@ public actor TelemetryEngine {
         inventoryTask = nil
     }
 
-    private func makeMetrics(timestamp: Date, cpu: CPUSample, memory: MemorySnapshot, network: [NetworkInterfaceSnapshot]) -> [MetricSample] {
+    private func makeMetrics(
+        timestamp: Date,
+        cpu: CPUSample,
+        memory: MemorySnapshot,
+        battery: BatterySnapshot,
+        network: [NetworkInterfaceSnapshot],
+        disks: [DiskSnapshot],
+        deep: DeepTelemetrySnapshot
+    ) -> [MetricSample] {
         let download = network.reduce(0) { $0 + $1.downloadRate }
         let upload = network.reduce(0) { $0 + $1.uploadRate }
-        return [
+        let memoryPercent = memory.total > 0 ? Double(memory.used) / Double(memory.total) * 100 : 0
+        var samples: [MetricSample] = [
             MetricSample(descriptorID: "cpu.total", timestamp: timestamp, value: .number(cpu.total)),
             MetricSample(descriptorID: "memory.used", timestamp: timestamp, value: .number(Double(memory.used))),
+            MetricSample(descriptorID: "memory.percent", timestamp: timestamp, value: .number(memoryPercent), quality: .derived),
             MetricSample(descriptorID: "network.download", timestamp: timestamp, value: .number(download), quality: .derived),
             MetricSample(descriptorID: "network.upload", timestamp: timestamp, value: .number(upload), quality: .derived)
         ]
+        if let watts = battery.systemPowerWatts, watts.isFinite {
+            samples.append(MetricSample(descriptorID: "power.system", timestamp: timestamp, value: .number(watts)))
+        }
+        if let charge = battery.chargePercent, charge.isFinite {
+            samples.append(MetricSample(descriptorID: "battery.charge", timestamp: timestamp, value: .number(charge)))
+        }
+        if let hottest = deep.sensors.values.filter({ $0.isFinite && $0 > 0 && $0 < 150 }).max() {
+            samples.append(MetricSample(descriptorID: "thermal.hottest", timestamp: timestamp, value: .number(hottest)))
+        }
+        if let gpu = deep.gpuUsage, gpu.isFinite {
+            samples.append(MetricSample(descriptorID: "gpu.usage", timestamp: timestamp, value: .number(gpu)))
+        }
+        let diskRead = disks.compactMap { $0.io?.readBytesPerSecond }.reduce(0, +)
+        let diskWrite = disks.compactMap { $0.io?.writeBytesPerSecond }.reduce(0, +)
+        if diskRead > 0 || diskWrite > 0 {
+            samples.append(MetricSample(descriptorID: "disk.read", timestamp: timestamp, value: .number(diskRead), quality: .derived))
+            samples.append(MetricSample(descriptorID: "disk.write", timestamp: timestamp, value: .number(diskWrite), quality: .derived))
+        }
+        return samples
     }
 }
 

@@ -25,6 +25,8 @@ public struct ProcessTreeNode: Identifiable, Hashable, Sendable {
     public var threads: Int32 { process.threads }
     public var bytesRead: UInt64 { process.bytesRead }
     public var bytesWritten: UInt64 { process.bytesWritten }
+    public var readBytesPerSecond: Double { process.readBytesPerSecond }
+    public var writeBytesPerSecond: Double { process.writeBytesPerSecond }
     public var state: String { process.state }
 
     private static func saturatingAdd(_ lhs: UInt64, _ rhs: UInt64) -> UInt64 {

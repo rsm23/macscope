@@ -58,8 +58,20 @@ public struct MacScopeRemoteMetricFrameV1: Codable, Hashable, Sendable {
     public let deepTelemetryAvailability: DataAvailability
     public let measuredMetricCount: Int
     public let degradedMetricCount: Int
+    public let keepAwakeActive: Bool?
+    public let keepAwakeEndsAt: Date?
+    public let focusTimerActive: Bool?
+    public let focusTimerLabel: String?
 
-    public init(snapshot: SystemSnapshot, alertState: String = "normal", activeAlertCount: Int = 0) {
+    public init(
+        snapshot: SystemSnapshot,
+        alertState: String = "normal",
+        activeAlertCount: Int = 0,
+        keepAwakeActive: Bool = false,
+        keepAwakeEndsAt: Date? = nil,
+        focusTimerActive: Bool = false,
+        focusTimerLabel: String? = nil
+    ) {
         schemaVersion = Self.schemaVersion
         timestamp = snapshot.timestamp
         cpuPercent = snapshot.cpuUsage
@@ -84,6 +96,10 @@ public struct MacScopeRemoteMetricFrameV1: Codable, Hashable, Sendable {
         deepTelemetryAvailability = snapshot.deep.availability
         measuredMetricCount = snapshot.metrics.count { $0.quality == .measured && $0.availability == .available }
         degradedMetricCount = snapshot.metrics.count { $0.availability != .available }
+        self.keepAwakeActive = keepAwakeActive
+        self.keepAwakeEndsAt = keepAwakeEndsAt
+        self.focusTimerActive = focusTimerActive
+        self.focusTimerLabel = focusTimerLabel
     }
 }
 

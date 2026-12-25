@@ -95,12 +95,14 @@ cd ../mobile && pnpm test && pnpm check && pnpm lint
 
 Before release, deploy a staging relay and repeat the end-to-end matrix on one physical iOS device and one physical Android device: pair all roles, observe one-second metrics, exercise Feature Hub and macOS prepare/apply/undo, test utility risk levels and biometric cancellation, receive a background alert, revoke a device, and prove that commands sent while the Mac is offline never execute after reconnect.
 
-## MacScope Remote 1.0
+## MacScope Remote 1.1
 
-On an unpaired device, **Explore demo** runs locally with sample metrics, application and process lists, clipboard items and simulated utility confirmations. It never redeems a pairing or connects to a relay. Exit from Overview or Settings. Real monitoring requires a paired Mac.
+On an unpaired device, **Explore demo** runs locally with sample metrics, historical trends, active timer and Keep Awake state, application and process lists, clipboard items and simulated utility confirmations. It never redeems a pairing or connects to a relay. Exit from Overview or Settings. Real monitoring requires a paired Mac.
 
-Notifications start off. On Android the app delivers local alerts while connected. Background delivery on Android requires an FCM configuration, which this release does not include. On iOS the user can opt into relay delivery through Expo and APNs. Enable the corresponding categories on the Mac as well.
+Notifications start off. Both iOS (APNs) and Android (FCM v1 via Expo Push) register push tokens with the relay when enabled, using the high-priority `macscope-alerts` Android channel. To enable background FCM delivery in production Android builds, upload your Firebase service account key with `eas credentials` and provide `google-services.json` (or `ANDROID_GOOGLE_SERVICES_FILE`); builds without `google-services.json` continue to deliver alerts while connected.
 
-The Expo config plugin in `mobile/plugins/with-ios-scene.js` starts React Native in the connected UIKit scene. Include it when regenerating the native project. Use normal simulator signing so Keychain has the simulated application identifier. An unsigned build cannot read stored pairings. Verify both displays on iPhone Duo after changing this plugin.
+Overview now supports up to 6 customizable **Pinned Quick Actions**, an **Active on Mac** session card for running Focus Timers and Keep Awake assertions, and `Live 1m / 1h / 6h / 24h` **Historical Trends** backed by MacScope's local SQLite rollups.
+
+The Expo config plugins in `mobile/plugins/with-ios-scene.js`, `mobile/plugins/with-ios-live-activity.js`, and `mobile/plugins/with-android-fcm.js` configure UIKit scene startup, iOS Live Activities metadata (`NSSupportsLiveActivities`), and optional Android FCM credentials. Include them when regenerating native projects. Use normal simulator signing so Keychain has the simulated application identifier. An unsigned build cannot read stored pairings. Verify both displays on iPhone Duo after changing scene plugins.
 
 Check [review instructions](../mobile/store-listing/review.md) and the [privacy policy](https://www.seifelmoulouk.com/macscope-remote-privacy.html) when updating store declarations.

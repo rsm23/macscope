@@ -1,7 +1,9 @@
 import Foundation
 import MacScopeCore
+import MacScopeMCPBridge
 import Observation
 import SwiftUI
+import WidgetKit
 
 @MainActor
 @Observable
@@ -46,8 +48,46 @@ final class AppModel {
     let media = MediaUtilityService()
     let displayControl = DisplayControlService()
     let cleaningMode = CleaningModeService()
+    let diskSpaceAnalyzer = DiskSpaceAnalyzerService()
+    let appUpdater = AppUpdateService()
     @ObservationIgnored private lazy var mcpUtilityController = MacScopeMCPUtilityController(model: self)
-    @ObservationIgnored private(set) lazy var remoteControl = MacScopeRemoteControlClient(controller: mcpUtilityController)
+    @ObservationIgnored private(set) lazy var remoteControl: MacScopeRemoteControlClient = {
+        let client = MacScopeRemoteControlClient(controller: mcpUtilityController)
+        client.sessionStatusProvider = { [weak self] in
+            guard let self else { return (false, nil, false, nil) }
+            let timerLabel: String? = self.quickTimer.isRunning
+                ? "\(self.quickTimer.mode.title) \(self.quickTimer.readout())"
+                : nil
+            return (
+                self.keepAwake.isActive,
+                self.keepAwake.endsAt,
+                self.quickTimer.isRunning,
+                timerLabel
+            )
+        }
+        client.historyProvider = { [weak self] range in
+            guard let self else { return .object([:]) }
+            let metricIDs = ["cpu.total", "memory.percent", "power.system", "thermal.hottest"]
+            let map = await self.queryMetricHistory(metricIDs: metricIDs, range: range, maxPoints: 120)
+            let formatter = ISO8601DateFormatter()
+            var encodedSeries: [String: MacScopeMCPJSONValue] = [:]
+            for (metricID, points) in map {
+                encodedSeries[metricID] = .array(points.map { point in
+                    .object([
+                        "timestamp": .string(formatter.string(from: point.timestamp)),
+                        "avg": .number(point.average),
+                        "min": .number(point.minimum),
+                        "max": .number(point.maximum)
+                    ])
+                })
+            }
+            return .object([
+                "range": .string(range.rawValue),
+                "series": .object(encodedSeries)
+            ])
+        }
+        return client
+    }()
 
     private let engine: TelemetryEngine
     private let alertNotifications: UsageAlertNotificationController
@@ -55,6 +95,7 @@ final class AppModel {
     private var alertTask: Task<Void, Never>?
     private var appliedStartupRevision: UInt64?
     private var lastMenuBarPresentationAt: Date?
+    private var lastWidgetSnapshotAt: Date?
     private var didStartAutomatically = false
     @ObservationIgnored private var automaticStartObserver: NSObjectProtocol?
 
@@ -66,6 +107,10 @@ final class AppModel {
     ) {
         self.engine = engine
         self.alertNotifications = alertNotifications
+        MacScopeLiveAppRegistry.model = self
+        self.alertNotifications.onRevealProcess = { [weak self] pid, name in
+            self?.revealProcess(pid: pid, name: name)
+        }
         if UtilityFeatureStore.isEnabled(.clipboard) { clipboard.restorePreference() }
         // MCP utility requests must work for a menu-bar-only launch even when the
         // main window is restored closed and its SwiftUI task never appears.
@@ -133,6 +178,7 @@ final class AppModel {
                     self?.history.removeFirst(count - 180)
                 }
                 self?.refreshMenuBarPresentation(with: snapshot)
+                self?.publishWidgetSnapshotIfDue(with: snapshot)
             }
         }
     }
@@ -144,6 +190,7 @@ final class AppModel {
         audioMixer.restoreMixingPreferences()
         start()
         remoteControl.startIfEnabled()
+        appUpdater.checkAutomaticallyIfDue()
     }
 
     func stop() {
@@ -172,6 +219,34 @@ final class AppModel {
         Task { await engine.refreshStartup() }
     }
 
+    func queryMetricHistory(
+        metricIDs: [String],
+        range: HistoryTimeRange,
+        now: Date = .now,
+        maxPoints: Int = 360
+    ) async -> [String: [MetricHistoryPoint]] {
+        await engine.queryMetricHistory(metricIDs: metricIDs, range: range, now: now, maxPoints: maxPoints)
+    }
+
+    func queryProcessHistory(
+        around target: Date,
+        windowSeconds: TimeInterval = 300
+    ) async -> ProcessHistorySnapshot? {
+        await engine.queryProcessHistory(around: target, windowSeconds: windowSeconds)
+    }
+
+    func queryProcessHistoryTimestamps(
+        range: HistoryTimeRange,
+        now: Date = .now
+    ) async -> [Date] {
+        await engine.queryProcessHistoryTimestamps(range: range, now: now)
+    }
+
+    func revealProcess(pid: Int32, name: String? = nil) {
+        selectedSection = .processes
+        processSearch = name?.isEmpty == false ? name! : String(pid)
+    }
+
     private func refreshMenuBarPresentation(with snapshot: SystemSnapshot) {
         if let lastMenuBarPresentationAt,
            snapshot.timestamp >= lastMenuBarPresentationAt,
@@ -180,6 +255,32 @@ final class AppModel {
         }
         menuBarPresentation = MenuBarPresentation(snapshot: snapshot, history: history)
         lastMenuBarPresentationAt = snapshot.timestamp
+    }
+
+    private func publishWidgetSnapshotIfDue(with snapshot: SystemSnapshot) {
+        if let lastWidgetSnapshotAt,
+           snapshot.timestamp >= lastWidgetSnapshotAt,
+           snapshot.timestamp.timeIntervalSince(lastWidgetSnapshotAt) < 15 {
+            return
+        }
+        lastWidgetSnapshotAt = snapshot.timestamp
+        let awakeLabel: String? = keepAwake.isActive
+            ? (keepAwake.endsAt.map { "Until \($0.formatted(date: .omitted, time: .shortened))" } ?? "Active")
+            : nil
+        let timerLabel: String? = quickTimer.isRunning
+            ? "\(quickTimer.mode.title) \(quickTimer.readout())"
+            : nil
+        let widgetSnapshot = MacScopeWidgetSnapshot.from(
+            snapshot: snapshot,
+            keepAwakeActive: keepAwake.isActive,
+            keepAwakeLabel: awakeLabel,
+            focusTimerActive: quickTimer.isRunning,
+            focusTimerLabel: timerLabel
+        )
+        Task.detached(priority: .utility) {
+            try? MacScopeWidgetSnapshotStore.write(widgetSnapshot)
+            WidgetCenter.shared.reloadTimelines(ofKind: "local.taskmanager.MacScope.SystemPulseWidget")
+        }
     }
 
     private func reconcileSelectedSection(with snapshot: SystemSnapshot) {

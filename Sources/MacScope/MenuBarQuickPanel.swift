@@ -91,6 +91,22 @@ struct MenuBarQuickPanel: View {
                     )
                 }
             }
+            if let update = model.appUpdater.availableUpdate {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .foregroundStyle(MacScopeTheme.accent)
+                    Text("MacScope \(update.version) available")
+                        .font(.caption.weight(.semibold))
+                    Spacer(minLength: 4)
+                    Button("Update") {
+                        Task { await model.appUpdater.downloadAndVerifyUpdate() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.mini)
+                }
+                .padding(8)
+                .background(MacScopeTheme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            }
             if hasCapture {
                 VStack(spacing: 6) {
                     HStack {

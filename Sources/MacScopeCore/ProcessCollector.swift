@@ -6,6 +6,8 @@ public actor ProcessCollector: Collector {
 
     private struct PreviousUsage: Sendable {
         let nanoseconds: UInt64
+        let bytesRead: UInt64
+        let bytesWritten: UInt64
         let sampledAt: ContinuousClock.Instant
     }
 
@@ -72,13 +74,38 @@ public actor ProcessCollector: Collector {
             }
         }
         let cumulative = hasRusage ? rusage.ri_user_time &+ rusage.ri_system_time : (hasTask ? task.pti_total_user &+ task.pti_total_system : 0)
-        currentUsage[pid] = PreviousUsage(nanoseconds: cumulative, sampledAt: now)
+        let bytesRead = hasRusage ? rusage.ri_diskio_bytesread : 0
+        let bytesWritten = hasRusage ? rusage.ri_diskio_byteswritten : 0
+        currentUsage[pid] = PreviousUsage(
+            nanoseconds: cumulative,
+            bytesRead: bytesRead,
+            bytesWritten: bytesWritten,
+            sampledAt: now
+        )
         let cpuPercent: Double
-        if let old = previous[pid], cumulative >= old.nanoseconds {
+        let readRate: Double
+        let writeRate: Double
+        if let old = previous[pid] {
             let elapsed = old.sampledAt.duration(to: now).seconds
-            cpuPercent = elapsed > 0 ? Double(cumulative - old.nanoseconds) / 1_000_000_000 / elapsed * 100 : 0
+            if elapsed > 0 {
+                cpuPercent = cumulative >= old.nanoseconds
+                    ? Double(cumulative - old.nanoseconds) / 1_000_000_000 / elapsed * 100
+                    : 0
+                readRate = bytesRead >= old.bytesRead
+                    ? Double(bytesRead - old.bytesRead) / elapsed
+                    : 0
+                writeRate = bytesWritten >= old.bytesWritten
+                    ? Double(bytesWritten - old.bytesWritten) / elapsed
+                    : 0
+            } else {
+                cpuPercent = 0
+                readRate = 0
+                writeRate = 0
+            }
         } else {
             cpuPercent = 0
+            readRate = 0
+            writeRate = 0
         }
 
         let startSeconds = TimeInterval(bsd.pbi_start_tvsec)
@@ -93,8 +120,10 @@ public actor ProcessCollector: Collector {
             residentMemory: hasTask ? task.pti_resident_size : 0,
             virtualMemory: hasTask ? task.pti_virtual_size : 0,
             threads: hasTask ? Int32(task.pti_threadnum) : 0,
-            bytesRead: hasRusage ? rusage.ri_diskio_bytesread : 0,
-            bytesWritten: hasRusage ? rusage.ri_diskio_byteswritten : 0,
+            bytesRead: bytesRead,
+            bytesWritten: bytesWritten,
+            readBytesPerSecond: max(readRate, 0),
+            writeBytesPerSecond: max(writeRate, 0),
             startedAt: startSeconds > 0 ? Date(timeIntervalSince1970: startSeconds) : nil,
             availability: hasTask ? .available : .restricted
         )

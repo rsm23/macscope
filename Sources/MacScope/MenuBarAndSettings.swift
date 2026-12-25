@@ -135,6 +135,75 @@ struct SettingsView: View, @preconcurrency Equatable {
                     }
                 }
 
+                SettingsSection(title: "Updates") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 16) {
+                            SettingsRowLabel(
+                                title: "MacScope \(model.appUpdater.currentVersion)",
+                                detail: model.appUpdater.statusMessage
+                                    ?? model.appUpdater.lastCheckedAt.map { "Last checked \($0.formatted(date: .abbreviated, time: .shortened))" }
+                                    ?? "Checks GitHub Releases and verifies SHA-256 checksums before opening the installer.",
+                                icon: model.appUpdater.availableUpdate != nil ? "arrow.down.circle.fill" : "checkmark.seal"
+                            )
+                            Spacer(minLength: 16)
+                            Button(model.appUpdater.isChecking ? "Checking…" : "Check for Updates", systemImage: "arrow.triangle.2.circlepath") {
+                                Task { await model.appUpdater.checkForUpdates(userInitiated: true) }
+                            }
+                            .disabled(model.appUpdater.isChecking || model.appUpdater.isDownloading)
+                            .macScopeGlassButton(prominent: model.appUpdater.availableUpdate == nil)
+                        }
+
+                        if let update = model.appUpdater.availableUpdate {
+                            SettingsDivider()
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Label("Update available: \(update.title)", systemImage: "sparkles")
+                                        .font(.callout.weight(.semibold))
+                                        .foregroundStyle(MacScopeTheme.accent)
+                                    Spacer()
+                                    if update.dmgDownloadURL != nil {
+                                        Button(
+                                            model.appUpdater.isDownloading ? "Downloading & Verifying…" : "Download & Verify DMG",
+                                            systemImage: "arrow.down.doc.fill"
+                                        ) {
+                                            Task { await model.appUpdater.downloadAndVerifyUpdate() }
+                                        }
+                                        .disabled(model.appUpdater.isDownloading)
+                                        .macScopeGlassButton(prominent: true)
+                                    }
+                                    Button("Release Notes", systemImage: "safari") {
+                                        NSWorkspace.shared.open(update.releasePageURL)
+                                    }
+                                    .macScopeGlassButton()
+                                }
+                                if !update.releaseNotes.isEmpty {
+                                    Text(update.releaseNotes)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(6)
+                                }
+                            }
+                        }
+
+                        if let error = model.appUpdater.errorMessage {
+                            Text(error)
+                                .font(.caption)
+                                .foregroundStyle(.red)
+                        }
+
+                        SettingsDivider()
+                        SettingsToggleRow(
+                            title: "Check for updates automatically",
+                            detail: "Checks once per day in the background. Downloads never start without your approval.",
+                            icon: "clock.arrow.circlepath",
+                            isOn: Binding(
+                                get: { model.appUpdater.autoCheckEnabled },
+                                set: { model.appUpdater.autoCheckEnabled = $0 }
+                            )
+                        )
+                    }
+                }
+
                 SettingsSection(title: "Settings portability") {
                     HStack(spacing: 16) {
                         SettingsRowLabel(

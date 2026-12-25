@@ -326,11 +326,22 @@ describe("session isolation", () => {
   });
 
   it("filters demo processes by name or PID without real pairing credentials", async () => {
-    const { demoMac, demoSnapshot, demoMetric } = await import("./demo");
+    const { demoMac, demoSnapshot, demoMetric, demoHistory } = await import("./demo");
     expect(demoMac.relayURL).toBe("");
     expect(demoMac.accessToken).toBe("");
     for (const query of ["Safari", "420"]) expect(demoSnapshot(query).data.processes).toMatchObject([{ name: "Safari", pid: 420 }]);
     expect(demoSnapshot("missing").data.processes).toEqual([]);
     expect(demoMetric(5000).cpuPercent).toBeGreaterThan(0);
+    expect(demoMetric(5000).keepAwakeActive).toBe(true);
+    expect(demoHistory("6h").series["cpu.total"]?.length).toBeGreaterThan(10);
+  });
+
+  it("persists up to six pinned quick actions per environment and clears them on removal", async () => {
+    secureValues.clear();
+    await remoteStorage.saveEnvironment(first);
+    await remoteStorage.setPinnedActions("one", ["a", "b", "c", "d", "e", "f", "g"]);
+    expect(await remoteStorage.pinnedActions("one")).toEqual(["a", "b", "c", "d", "e", "f"]);
+    await remoteStorage.removeEnvironment("one");
+    expect((await remoteStorage.pinnedActions("one")).length).toBe(4);
   });
 });

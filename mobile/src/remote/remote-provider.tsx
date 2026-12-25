@@ -9,7 +9,7 @@ import React, { createContext, useCallback, useEffect, useMemo, useRef, useState
 import { AppState, Text } from "react-native";
 import { demoMac, demoMetric, demoSnapshot, demoStates, demoTools } from "./demo";
 import { RemoteApi, RemoteApiError } from "./api";
-import { remoteStorage } from "./storage";
+import { DEFAULT_PINNED_ACTIONS, remoteStorage } from "./storage";
 import { reconnectDelay } from "./security";
 import { notificationTarget } from "./notification-routing";
 import { newUUID } from "./ids";
@@ -21,6 +21,7 @@ import type {
   CommandResult,
   ConnectionState,
   EnvironmentSummary,
+  HistoryRange,
   MetricFrame,
   LiveDataDocument,
   NotificationPreferences,
@@ -68,6 +69,7 @@ interface RemoteContextValue {
   artifactDownloads: Record<string, ArtifactDownload>;
   liveData: Partial<Record<SnapshotSection, unknown>>;
   notifications: NotificationPreferences;
+  pinnedActions: string[];
   pair(pairingURL: string, displayName: string): Promise<void>;
   removeEnvironment(environmentID: string): Promise<void>;
   selectEnvironment(environmentID: string): Promise<void>;
@@ -77,10 +79,11 @@ interface RemoteContextValue {
   revokeMember(memberID: string): Promise<void>;
   refreshSummary(): Promise<void>;
   setNotifications(value: NotificationPreferences): Promise<void>;
+  setPinnedActions(actionIDs: string[]): Promise<void>;
   refreshUtilityState(module: string): Promise<unknown>;
   refreshArtifacts(kind?: RemoteArtifact["kind"]): Promise<RemoteArtifact[]>;
   downloadArtifact(artifact: RemoteArtifact, force?: boolean): Promise<string>;
-  refreshLiveData(sections: SnapshotSection[], options?: { processLimit?: number; processQuery?: string; collectionLimit?: number }): Promise<LiveDataDocument>;
+  refreshLiveData(sections: SnapshotSection[], options?: { processLimit?: number; processQuery?: string; collectionLimit?: number; historyRange?: HistoryRange }): Promise<LiveDataDocument>;
 }
 
 const RemoteContext = createContext<RemoteContextValue | null>(null);
@@ -201,6 +204,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     presence: false,
     commands: false,
   });
+  const [pinnedActions, setPinnedActionsState] = useState<string[]>(DEFAULT_PINNED_ACTIONS);
   const preferences = useRef(notifications);
   const lastOnline = useRef<boolean | undefined>(undefined);
   const socketRef = useRef<WebSocket | null>(null);
@@ -443,6 +447,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
       preferences.current = value;
       setNotificationState(value);
     }).catch(() => setError("Unable to read notification settings."));
+    void remoteStorage.pinnedActions(activeID).then(setPinnedActionsState).catch(() => {});
   }, [activeID]);
 
   useEffect(() => NetInfo.addEventListener((state) => {
@@ -541,7 +546,16 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     if (!apiRef.current || !activeID) throw new Error("Connect to your Mac first.");
     const enabled = value.alerts || value.presence || value.commands;
     if (enabled) await requestNotifications();
-    if (process.env.EXPO_OS !== "android") {
+    if (process.env.EXPO_OS === "android") {
+      try {
+        const token = enabled ? await pushToken() : undefined;
+        await apiRef.current.updatePush(token, value);
+      } catch {
+        // Local/unsigned Android builds without Firebase credentials still deliver
+        // alerts while connected and clear any stale remote push token safely.
+        await apiRef.current.updatePush(undefined, value).catch(() => {});
+      }
+    } else {
       const token = enabled ? await pushToken() : undefined;
       if (enabled && !token) throw new Error("Remote notifications require a physical device.");
       await apiRef.current.updatePush(token, value);
@@ -549,6 +563,14 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     preferences.current = value;
     await remoteStorage.setNotificationPreferences(activeID, value);
     setNotificationState(value);
+  }, [activeID]);
+
+  const setPinnedActions = useCallback(async (actionIDs: string[]) => {
+    const normalized = Array.from(new Set(actionIDs)).slice(0, 6);
+    setPinnedActionsState(normalized);
+    if (activeID) {
+      await remoteStorage.setPinnedActions(activeID, normalized);
+    }
   }, [activeID]);
 
   const requestUtilityState = useCallback((module: string) => requestReply(
@@ -627,17 +649,27 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     return task;
   }, [send]);
 
-  const refreshLiveData = useCallback(async (sections: SnapshotSection[], options: { processLimit?: number; processQuery?: string; collectionLimit?: number } = {}) => {
+  const refreshLiveData = useCallback(async (sections: SnapshotSection[], options: { processLimit?: number; processQuery?: string; collectionLimit?: number; historyRange?: HistoryRange } = {}) => {
     if (demo) {
-      const document = demoSnapshot(options.processQuery);
-      setLiveData(current => ({ ...current, ...(sections.includes("processes") ? { processes: document.data.processes } : {}) }));
+      const document = demoSnapshot(options.processQuery, options.historyRange ?? "1h");
+      setLiveData(current => ({
+        ...current,
+        ...(sections.includes("processes") ? { processes: document.data.processes } : {}),
+        ...(sections.includes("history") ? { history: document.data.history } : {}),
+      }));
       return document;
     }
     const document = await requestReply(
       snapshotResolvers.current,
       send,
       "snapshot_request",
-      { sections, processLimit: options.processLimit ?? 100, collectionLimit: options.collectionLimit ?? 150, ...(options.processQuery ? { processQuery: options.processQuery } : {}) },
+      {
+        sections,
+        processLimit: options.processLimit ?? 100,
+        collectionLimit: options.collectionLimit ?? 150,
+        ...(options.processQuery ? { processQuery: options.processQuery } : {}),
+        ...(options.historyRange ? { historyRange: options.historyRange } : {}),
+      },
       20_000,
     );
     setLiveData((values) => ({ ...values, ...document.data }));
@@ -665,6 +697,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     artifactDownloads,
     liveData,
     notifications,
+    pinnedActions,
     pair,
     removeEnvironment,
     selectEnvironment,
@@ -674,14 +707,15 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     revokeMember,
     refreshSummary,
     setNotifications,
+    setPinnedActions,
     refreshUtilityState,
     refreshArtifacts,
     downloadArtifact,
     refreshLiveData,
   }), [
     demo, setDemo, approval, environments, activeEnvironment, connection, macOnline, error, presence, metricHistory, features, utilities,
-    members, audit, commandResults, pairingRepairRequired, utilityStates, artifacts, artifactDownloads, liveData, notifications, pair, removeEnvironment, selectEnvironment,
-    prepareCommand, applyCommand, createPairing, revokeMember, refreshSummary, setNotifications,
+    members, audit, commandResults, pairingRepairRequired, utilityStates, artifacts, artifactDownloads, liveData, notifications, pinnedActions, pair, removeEnvironment, selectEnvironment,
+    prepareCommand, applyCommand, createPairing, revokeMember, refreshSummary, setNotifications, setPinnedActions,
     refreshUtilityState, refreshArtifacts, downloadArtifact, refreshLiveData,
   ]);
 
@@ -748,7 +782,8 @@ async function requestNotifications() {
     await Notifications.setNotificationChannelAsync("macscope-alerts", {
       name: "MacScope alerts",
       importance: Notifications.AndroidImportance.HIGH,
-      sound: null,
+      sound: "default",
+      vibrationPattern: [0, 250, 250, 250],
     });
   }
   const current = await Notifications.getPermissionsAsync();

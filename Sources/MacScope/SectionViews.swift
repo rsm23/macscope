@@ -109,6 +109,7 @@ struct OverviewView: View {
                 }
 
                 OverviewSystemPulse(snapshot: model.snapshot, history: model.history)
+                HistoryExplorerPanel(model: model, initialPreset: .system, allowsPresetSwitching: true)
                 OverviewNetworkTrend(snapshot: model.snapshot, history: model.history)
 
                 CapabilityStrip(snapshot: model.snapshot)

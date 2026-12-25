@@ -4,6 +4,7 @@ import {
   MAX_MESSAGE_BYTES,
   ProtocolError,
   authorizeMobileEnvelope,
+  buildExpoPushMessages,
   canManage,
   normalizeEnvelopeIdentifiers,
   parseEnvelope,
@@ -683,37 +684,16 @@ export class EnvironmentRoom extends DurableObject<Env> {
   private async push(envelope: WireEnvelope, category: "alerts" | "presence" | "commands"): Promise<void> {
     const flag = category === "alerts" ? "notify_alerts" : category === "presence" ? "notify_presence" : "notify_commands";
     const tokens = await this.env.DB.prepare(
-      `SELECT d.id AS device_id, d.push_token
+      `SELECT d.id AS device_id, d.push_token, d.platform
          FROM devices d
          JOIN members m ON m.id = d.member_id
          JOIN environments e ON e.id = m.environment_id
         WHERE m.environment_id = ? AND d.push_token IS NOT NULL AND d.${flag} = 1 AND e.push_${category} = 1`,
     )
       .bind(envelope.environmentID)
-      .all<{ device_id: string; push_token: string }>();
+      .all<{ device_id: string; push_token: string; platform: string }>();
     if (tokens.results.length === 0) return;
-    const payload = envelope.payload as Record<string, unknown>;
-    const title = category === "alerts" ? String(payload.title ?? "MacScope alert") : category === "presence" ? "MacScope connection" : "Remote command";
-    const message = category === "alerts"
-      ? String(payload.message ?? "A configured MacScope threshold was reached.")
-      : category === "presence"
-        ? payload.online === true ? "The Mac came online." : "The Mac went offline."
-        : payload.accepted === true ? "The remote command completed." : "The remote command failed.";
-    const messages = tokens.results.map(({ push_token }) => ({
-      to: push_token,
-      title: title.slice(0, 100),
-      body: message.slice(0, 300),
-      sound: "default",
-      data: {
-        environmentID: envelope.environmentID,
-        kind: envelope.kind,
-        envelopeID: envelope.id,
-        commandID: typeof payload.commandID === "string" ? payload.commandID : undefined,
-        actionID: typeof payload.actionID === "string" ? payload.actionID : undefined,
-        accepted: typeof payload.accepted === "boolean" ? String(payload.accepted) : undefined,
-        errorCode: typeof payload.errorCode === "string" ? payload.errorCode.slice(0, 120) : undefined,
-      },
-    }));
+    const messages = buildExpoPushMessages(tokens.results, envelope, category);
     for (let index = 0; index < messages.length; index += 100) {
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (this.env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${this.env.EXPO_ACCESS_TOKEN}`;

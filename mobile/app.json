@@ -11,6 +11,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
+      "buildNumber": "14",
       "appleTeamId": "WQ983X3Y8P",
       "bundleIdentifier": "com.seifelmoulouk.macscope.remote",
       "infoPlist": {
@@ -21,6 +22,7 @@
     },
     "android": {
       "package": "com.seifelmoulouk.macscope.remote",
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#071018"

@@ -1,4 +1,4 @@
-# MacScope Remote 1.0 review instructions
+# MacScope Remote 1.1.0 review instructions
 
 Choose Explore demo on the first screen. No login, purchase, camera permission or Mac is needed for the demo. Try Live → Apps → Bring forward → Confirm and apply. The result is simulated locally. Tools includes Keep Awake and window layout controls. Use Settings → Exit demo to return to pairing.
 

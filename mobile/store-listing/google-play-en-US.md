@@ -28,7 +28,7 @@ An encrypted connection through the relay lets you reach your Mac without openin
 
 ## Release notes
 
-MacScope Remote 1.0 lets you pair by QR code or link, check live CPU and memory, search apps and processes, review commands and browse captures. Try Explore demo to practice without a Mac. You can switch Macs, choose notification categories and revoke access from Settings. Android notifications appear while connected.
+Pin up to six quick actions per Mac and run them from Overview with your existing permissions. See when a focus timer or Keep Awake session is active. Compare CPU, memory, power and temperature trends over the last minute, hour, six hours or 24 hours, with average and peak readings. History and session details require MacScope 0.1.7 or later on your Mac. Try the new Overview in Explore demo without pairing. Android alerts appear while connected.
 
 ## Classification notes
 

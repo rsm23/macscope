@@ -3,7 +3,7 @@
     "name": "MacScope Remote",
     "slug": "macscope-remote",
     "owner": "rsm23",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "description": "Securely monitor and control a paired Mac running MacScope.",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
@@ -11,7 +11,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "buildNumber": "14",
+      "buildNumber": "15",
       "appleTeamId": "WQ983X3Y8P",
       "bundleIdentifier": "com.seifelmoulouk.macscope.remote",
       "infoPlist": {
@@ -22,7 +22,7 @@
     },
     "android": {
       "package": "com.seifelmoulouk.macscope.remote",
-      "versionCode": 6,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#071018"
@@ -72,6 +72,16 @@
     },
     "extra": {
       "eas": {
+        "build": {
+          "experimental": {
+            "ios": {
+              "appExtensions": [{
+                "targetName": "MacScopeLiveActivity",
+                "bundleIdentifier": "com.seifelmoulouk.macscope.remote.LiveActivity"
+              }]
+            }
+          }
+        },
         "projectId": "d76e7a23-bf34-458f-9bc5-824e6f405eff"
       }
     }

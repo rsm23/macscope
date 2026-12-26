@@ -317,6 +317,17 @@ describe("session isolation", () => {
     expect((await remoteStorage.environments())[0]?.refreshToken).toBe("b");
   });
 
+  it("keeps Live Activities opt-in per Mac and forgets consent after unpairing", async () => {
+    secureValues.clear();
+    await remoteStorage.saveEnvironment(first);
+    expect(await remoteStorage.liveActivity("one")).toBe(false);
+    await remoteStorage.setLiveActivity("one", true);
+    expect(await remoteStorage.liveActivity("one")).toBe(true);
+    expect(await remoteStorage.liveActivity("two")).toBe(false);
+    await remoteStorage.removeEnvironment("one");
+    expect(await remoteStorage.liveActivity("one")).toBe(false);
+  });
+
   it("starts notifications off and rejects malformed pairing links", async () => {
     secureValues.clear();
     expect(await remoteStorage.notificationPreferences("one")).toEqual({ alerts: false, presence: false, commands: false });

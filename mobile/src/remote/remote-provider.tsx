@@ -11,6 +11,7 @@ import { demoMac, demoMetric, demoSnapshot, demoStates, demoTools } from "./demo
 import { RemoteApi, RemoteApiError } from "./api";
 import { DEFAULT_PINNED_ACTIONS, remoteStorage } from "./storage";
 import { reconnectDelay } from "./security";
+import { useLiveActivity } from "./use-live-activity";
 import { notificationTarget } from "./notification-routing";
 import { newUUID } from "./ids";
 import { webSocketURL } from "./urls";
@@ -68,6 +69,7 @@ interface RemoteContextValue {
   artifacts: RemoteArtifact[];
   artifactDownloads: Record<string, ArtifactDownload>;
   liveData: Partial<Record<SnapshotSection, unknown>>;
+  liveActivity: ReturnType<typeof useLiveActivity>;
   notifications: NotificationPreferences;
   pinnedActions: string[];
   pair(pairingURL: string, displayName: string): Promise<void>;
@@ -206,6 +208,8 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
   });
   const [pinnedActions, setPinnedActionsState] = useState<string[]>(DEFAULT_PINNED_ACTIONS);
   const preferences = useRef(notifications);
+  const pushRegistered = useRef(false);
+  const registration = useRef(Promise.resolve());
   const lastOnline = useRef<boolean | undefined>(undefined);
   const socketRef = useRef<WebSocket | null>(null);
   const apiRef = useRef<RemoteApi | null>(null);
@@ -224,6 +228,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
   const snapshotResolvers = useRef(new Map<string, PendingResolver<LiveDataDocument>>());
 
   const macOnline = connection === "online" && presence?.online === true;
+  const liveActivity = useLiveActivity(pairingRepairRequired ? undefined : activeID, macOnline, metricHistory.at(-1));
   const generation = useRef(0);
 
   useEffect(() => {
@@ -276,7 +281,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
       const title = envelope.kind === "alert" && alerts ? "Mac usage alert"
         : envelope.kind === "command_result" && commands ? "Command result available"
         : envelope.kind === "presence" && presence && changed ? (online ? "Mac online" : "Mac offline") : undefined;
-      if (title) void Notifications.scheduleNotificationAsync({
+      if (title && !pushRegistered.current) void Notifications.scheduleNotificationAsync({
         content: { title, sound: false, data: { environmentID: envelope.environmentID } },
         trigger: { channelId: "macscope-alerts" },
       }).catch(() => setError("Could not display a notification."));
@@ -542,28 +547,49 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     await refreshSummary();
   }, [refreshSummary]);
 
+  // Keep automatic renewals ordered with manual opt-outs. A failed token
+  // request must never silently erase a working registration on the relay.
+  const registerPush = useCallback((next?: NotificationPreferences, deviceToken?: Notifications.DevicePushToken) => {
+    const run = registration.current.then(async () => {
+      const api = apiRef.current;
+      if (!api || !activeID || !shouldConnect.current) return;
+      const value = next ?? preferences.current;
+      const enabled = value.alerts || value.presence || value.commands;
+      if (!next && !enabled) return;
+      if (enabled) await requestNotifications(!!next);
+      const token = enabled ? await pushToken(deviceToken) : undefined;
+      if (enabled && !token) throw new Error("Remote notifications require a physical device.");
+      await api.updatePush(token, value);
+      pushRegistered.current = !!token;
+      if (next) {
+        preferences.current = value;
+        await remoteStorage.setNotificationPreferences(activeID, value);
+        setNotificationState(value);
+      }
+    });
+    registration.current = run.catch(() => {});
+    return run;
+  }, [activeID]);
+
   const setNotifications = useCallback(async (value: NotificationPreferences) => {
     if (!apiRef.current || !activeID) throw new Error("Connect to your Mac first.");
-    const enabled = value.alerts || value.presence || value.commands;
-    if (enabled) await requestNotifications();
-    if (process.env.EXPO_OS === "android") {
-      try {
-        const token = enabled ? await pushToken() : undefined;
-        await apiRef.current.updatePush(token, value);
-      } catch {
-        // Local/unsigned Android builds without Firebase credentials still deliver
-        // alerts while connected and clear any stale remote push token safely.
-        await apiRef.current.updatePush(undefined, value).catch(() => {});
-      }
-    } else {
-      const token = enabled ? await pushToken() : undefined;
-      if (enabled && !token) throw new Error("Remote notifications require a physical device.");
-      await apiRef.current.updatePush(token, value);
-    }
-    preferences.current = value;
-    await remoteStorage.setNotificationPreferences(activeID, value);
-    setNotificationState(value);
-  }, [activeID]);
+    await registerPush(value);
+  }, [activeID, registerPush]);
+
+  useEffect(() => {
+    if (!activeID || connection !== "online" || !(notifications.alerts || notifications.presence || notifications.commands)) return;
+    const renew = (token?: Notifications.DevicePushToken) => {
+      void registerPush(undefined, token).catch(() => {
+        setError("Could not refresh push notifications. Check notification permissions and reconnect.");
+      });
+    };
+    if (!pushRegistered.current) renew();
+    const sub = Notifications.addPushTokenListener(renew);
+    const foreground = AppState.addEventListener("change", state => {
+      if (state === "active") renew();
+    });
+    return () => { sub.remove(); foreground.remove(); };
+  }, [activeID, connection, notifications, registerPush]);
 
   const setPinnedActions = useCallback(async (actionIDs: string[]) => {
     const normalized = Array.from(new Set(actionIDs)).slice(0, 6);
@@ -696,6 +722,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     artifacts,
     artifactDownloads,
     liveData,
+    liveActivity,
     notifications,
     pinnedActions,
     pair,
@@ -714,7 +741,7 @@ function RemoteSession({ children, session }: { children: React.ReactNode; sessi
     refreshLiveData,
   }), [
     demo, setDemo, approval, environments, activeEnvironment, connection, macOnline, error, presence, metricHistory, features, utilities,
-    members, audit, commandResults, pairingRepairRequired, utilityStates, artifacts, artifactDownloads, liveData, notifications, pinnedActions, pair, removeEnvironment, selectEnvironment,
+    members, audit, commandResults, pairingRepairRequired, utilityStates, artifacts, artifactDownloads, liveData, liveActivity, notifications, pinnedActions, pair, removeEnvironment, selectEnvironment,
     prepareCommand, applyCommand, createPairing, revokeMember, refreshSummary, setNotifications, setPinnedActions,
     refreshUtilityState, refreshArtifacts, downloadArtifact, refreshLiveData,
   ]);
@@ -777,7 +804,7 @@ function rejectResolvers<T>(resolvers: Map<string, PendingResolver<T>>, message:
   resolvers.clear();
 }
 
-async function requestNotifications() {
+async function requestNotifications(prompt: boolean) {
   if (process.env.EXPO_OS === "android") {
     await Notifications.setNotificationChannelAsync("macscope-alerts", {
       name: "MacScope alerts",
@@ -787,15 +814,15 @@ async function requestNotifications() {
     });
   }
   const current = await Notifications.getPermissionsAsync();
-  const permission = current.status === "granted" ? current : await Notifications.requestPermissionsAsync();
+  const permission = current.status === "granted" || !prompt ? current : await Notifications.requestPermissionsAsync();
   if (permission.status !== "granted") throw new Error("Enable notifications in your device settings and try again.");
 }
 
-async function pushToken(): Promise<string | undefined> {
+async function pushToken(devicePushToken?: Notifications.DevicePushToken): Promise<string | undefined> {
   if (!Device.isDevice) return undefined;
   const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
   if (!projectId || projectId.startsWith("replace-")) return undefined;
-  return (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+  return (await Notifications.getExpoPushTokenAsync({ projectId, devicePushToken })).data;
 }
 
 function normalizePrepared(payload: Record<string, unknown>): PreparedCommand {

@@ -1,14 +1,20 @@
-const { withInfoPlist } = require("expo/config-plugins");
+const { withFinalizedMod, withInfoPlist } = require("expo/config-plugins");
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 
-/**
- * Enables iOS Live Activities support in Info.plist so MacScope Remote can
- * display live Focus Timer and Keep Awake status on the Lock Screen and
- * Dynamic Island.
- */
 module.exports = function withIOSLiveActivity(config) {
-  return withInfoPlist(config, (mod) => {
+  config = withInfoPlist(config, mod => {
     mod.modResults.NSSupportsLiveActivities = true;
-    mod.modResults.NSSupportsLiveActivitiesFrequentUpdates = false;
     return mod;
   });
+  // Apply after Expo writes the host project, before CocoaPods integrates it.
+  return withFinalizedMod(config, ["ios", mod => {
+    const extension = mod.extra.eas.build.experimental.ios.appExtensions[0];
+    execFileSync("ruby", [
+      path.join(__dirname, "live-activity/install.rb"),
+      extension.targetName, extension.bundleIdentifier, mod.ios.appleTeamId,
+      mod.version, mod.ios.buildNumber,
+    ], { cwd: mod.modRequest.platformProjectRoot, stdio: "inherit" });
+    return mod;
+  }]);
 };

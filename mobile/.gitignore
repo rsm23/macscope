@@ -11,3 +11,9 @@ web-build/
 
 expo-env.d.ts
 # @end expo-cli
+
+# Firebase and EAS release material stays outside version control.
+google-services*.json
+*firebase-adminsdk*.json
+*service-account*.json
+credentials.json

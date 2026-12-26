@@ -4,6 +4,7 @@ import type { NotificationPreferences, StoredEnvironment } from "./types";
 const ENVIRONMENTS_KEY = "macscope.remote.environments.v1";
 const ACTIVE_KEY = "macscope.remote.active-environment.v1";
 const notificationKey = (environmentID: string) => `macscope.remote.notifications.v1.${environmentID}`;
+const activityKey = (id: string) => `macscope.remote.activity.v1.${id}`;
 const pinnedActionsKey = (environmentID: string) => `macscope.remote.pinned-actions.v1.${environmentID}`;
 
 export const DEFAULT_PINNED_ACTIONS = [
@@ -68,12 +69,18 @@ export const remoteStorage = {
         else await SecureStore.deleteItemAsync(ACTIVE_KEY);
       }
       await SecureStore.deleteItemAsync(notificationKey(environmentID));
+      await SecureStore.deleteItemAsync(activityKey(environmentID));
       await SecureStore.deleteItemAsync(pinnedActionsKey(environmentID));
     });
   },
 
   activeEnvironmentID: () => SecureStore.getItemAsync(ACTIVE_KEY),
   setActiveEnvironmentID: (environmentID: string) => SecureStore.setItemAsync(ACTIVE_KEY, environmentID),
+  liveActivity: async (id: string) => (await SecureStore.getItemAsync(activityKey(id))) === "on",
+  setLiveActivity: (id: string, value: boolean) =>
+    SecureStore.setItemAsync(activityKey(id), value ? "on" : "off", {
+      keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+    }),
   async notificationPreferences(environmentID: string): Promise<NotificationPreferences> {
     const raw = await SecureStore.getItemAsync(notificationKey(environmentID));
     if (!raw) return { alerts: false, presence: false, commands: false };

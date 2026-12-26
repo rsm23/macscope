@@ -83,6 +83,17 @@ export default function SettingsScreen() {
         </Pressable>
       </Link>
 
+      {remote.liveActivity.available && <>
+        <SectionLabel>Live Activities</SectionLabel>
+        <Card style={{ padding: 0 }}>
+          <ToggleRow title="Show Mac sessions" detail={remote.liveActivity.error ??
+            "Show running timers and Keep Awake on the Lock Screen and Dynamic Island. Countdown clocks continue in the background. Reopen to sync changes from your Mac."}
+            value={remote.liveActivity.enabled} onValue={value => {
+              void remote.liveActivity.toggle(value).catch(() => Alert.alert("Could not save Live Activity settings."));
+            }} />
+        </Card>
+      </>}
+
       <SectionLabel detail={process.env.EXPO_OS === "android" ? "Delivered via Firebase Cloud Messaging when configured, or locally while connected." : "Delivered through Apple Push Notification service and while connected."}>Notifications</SectionLabel>
       <Card style={{ padding: 0, gap: 0, overflow: "hidden" }}>
         <ToggleRow title="Usage alerts" detail="Configured CPU, memory, and power thresholds." value={remote.notifications.alerts} onValue={(value) => setNotification("alerts", value)} divider />

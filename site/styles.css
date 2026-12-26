@@ -1334,10 +1334,10 @@ img {
   text-transform: uppercase;
 }
 
-.platform-note {
-  margin-left: 0.3rem;
-  color: #748497;
-  font: 0.65rem/1.4 var(--font-mono);
+.platform-chip:hover,
+.platform-chip:focus-visible {
+  border-color: #70b9ff;
+  background: rgba(16, 67, 119, 0.55);
 }
 
 .remote__visual {
@@ -1532,7 +1532,6 @@ img {
   .phone--pairing { width: min(15rem, 68%); }
   .phone { margin: 0 -0.38rem; padding: 0.22rem; border-radius: 1.2rem; }
   .phone img { border-radius: 1rem; }
-  .platform-note { flex-basis: 100%; margin: 0.25rem 0 0; }
 
   .trust { align-items: flex-start; justify-content: flex-start; }
   .trust p { font-size: 0.82rem; }

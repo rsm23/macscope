@@ -210,6 +210,8 @@ Setup, client examples, permission modes, resources, tools, and the complete act
 
 ## Remote mobile apps
 
+Download MacScope Remote from the [App Store](https://apps.apple.com/app/macscope-remote/id6806883450) or [Google Play](https://play.google.com/store/apps/details?id=com.seifelmoulouk.macscope.remote).
+
 The native Expo app provides paired iPhone and Android access through the outbound-only Cloudflare relay. The checked-in production configuration uses `https://macscope-remote.macscope-relay.workers.dev`, and the mobile project is linked to `@rsm23/macscope-remote` on EAS. Pairing is single-use and expires after ten minutes; live telemetry and command arguments are not stored by the relay.
 
 The mobile app includes detailed live metrics, a searchable application catalog with running-state visibility and confirmed launch, focus, and quit controls, searchable running processes with PID-safe termination, question-driven settings for every remote utility, inline command results, and a Library for screenshots, recordings, and clipboard content. Screenshot and recording files are streamed directly from the Mac in bounded chunks and are never persisted by the relay.
